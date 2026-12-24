@@ -38,5 +38,12 @@ export const CARTS: Cart[] = [
   },
   { id: 'life', title: 'Life', source: life, a: '#134d3d', b: '#4fc46a', how: 'A starts again, B builds a glider gun.' },
   { id: 'fractal', title: 'Fractal', source: fractal, a: '#0b2f7a', b: '#e98d2f', how: 'Arrows move, A goes in, B comes out.' },
-  { id: 'hello', title: 'Hello', source: hello, a: '#2f8f7e', b: '#f7b63f', how: 'Twenty lines of code. A good place to start your own.' },
+  {
+    id: 'hello',
+    title: 'Hello',
+    source: hello,
+    a: '#2f8f7e',
+    b: '#f7b63f',
+    how: 'Fourteen lines of code. A good place to start your own.',
+  },
 ];

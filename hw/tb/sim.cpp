@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
     while (k < keys.size() && keys[k].first <= c) top.key = keys[k++].second;
     top.clk = 0; top.eval();
     uint16_t pins = top.lcd_op | top.lcd_d << 2 | top.audio << 10 | top.cart_cs_n << 12 | top.cart_sck << 13 | top.cart_mosi << 14 | top.halted << 15;
-    if (tf) fwrite(&pins, 2, 1, tf);
+    uint8_t rec[3] = {uint8_t(pins), uint8_t(pins >> 8), uint8_t(top.heart)}; if (tf) fwrite(rec, 3, 1, tf);      // all 17 outputs
     lcd.step(top.lcd_op, top.lcd_d);
     top.cart_miso = flash.step(top.cart_cs_n, top.cart_sck, top.cart_mosi);
     if (top.halted && halted_at < 0) { halted_at = c; if (!tf) break; }

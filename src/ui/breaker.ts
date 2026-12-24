@@ -2,7 +2,7 @@ import type { Finder, FetSpot } from '../data/find.ts';
 import type { Chip } from '../sim/chip.ts';
 import type { Exhibit } from '../games/museum.ts';
 import type { SimFrame, ToSim } from '../sim/messages.ts';
-import { truth } from '../sim/switches.ts';
+import { flopTruth, truth } from '../sim/switches.ts';
 import type { Inner } from '../world/inner.ts';
 import { apart } from './apart.ts';
 import { Museum } from './museum.ts';
@@ -228,18 +228,29 @@ export class Breaker {
       n = this.wounds.length;
     const head = `<h2>${n === 1 ? 'One transistor cut' : `${n} transistors cut`}, ${(this.hooks.transistors - n).toLocaleString('en')} to go</h2>`;
     let what = `<p${exhibit ? ' class="fine"' : ''}>${exhibit ? 'The cut is in' : 'It was part of'} ${withArticle(w.name)} in ${block}. `;
-    const outPin = type.pins.findIndex(([p, d]) => d === 'o' && p in type.out),
-      ins = type.pins.filter(([, d]) => d === 'i').length;
-    if (!type.ff && outPin >= 0 && ins <= 5) {
-      const good = truth(this.inner.circuit(f.inst), type, outPin),
-        dmg = this.inner.broken.get(f.inst)!,
-        bad = truth(this.inner.circuit(f.inst), type, outPin, (k) => dmg.get(k) ?? 'ok');
-      const wrong = good.reduce((s, g, i) => s + (g !== bad[i] ? 1 : 0), 0);
-      what += wrong
-        ? `It now gives the wrong answer for ${wrong} of its ${good.length} possible inputs.`
-        : 'It makes no difference: another transistor covers for it.';
-      what += `</p><div class="truth" role="img" aria-label="Answers before and after">${[...good].map((g, i) => `<i class="${g !== bad[i] ? 'bad' : ''}"><b>${g}</b>${bad[i] === 2 ? '?' : bad[i]}</i>`).join('')}</div>`;
-    } else what += 'It can no longer be trusted to remember its bit.</p>';
+    const output = type.pins.findIndex(([p, d]) => d === 'o' && p in type.out),
+      circuit = this.inner.circuit(f.inst),
+      damage = this.inner.broken.get(f.inst)!,
+      how = (k: number) => damage.get(k) ?? 'ok';
+    if (type.ff) {
+      const good = flopTruth(circuit, type),
+        bad = flopTruth(circuit, type, how);
+      what += `${good.every((v, i) => v === bad[i]) ? 'It makes no difference: the bit is as safe as before.' : 'It can no longer be trusted to remember its bit.'}</p>`;
+    } else {
+      const good = truth(circuit, type, output),
+        bad = truth(circuit, type, output, how),
+        wrong = good.filter((g, i) => bad[i] !== 2 && bad[i] !== g).length,
+        loose = bad.filter((v) => v === 2).length,
+        of = `of its ${good.length} possible inputs`;
+      if (wrong && loose)
+        what += `For ${wrong} ${of} it now gives the wrong answer, and for ${loose} it gives none: its wire keeps whatever was on it.`;
+      else if (wrong) what += `It now gives the wrong answer for ${wrong} ${of}.`;
+      else if (loose) what += `For ${loose} ${of} it no longer gives an answer, and its wire keeps whatever was on it.`;
+      else what += 'It makes no difference: another transistor covers for it.';
+      what += '</p>';
+      if (good.length <= 32)
+        what += `<div class="truth" role="img" aria-label="Answers before and after">${[...good].map((g, i) => `<i class="${g !== bad[i] ? 'bad' : ''}"><b>${g}</b>${bad[i] === 2 ? '?' : bad[i]}</i>`).join('')}</div>`;
+    }
     this.story.innerHTML = (exhibit ? `<h2>${exhibit.title}</h2><p>${exhibit.what}</p>` : head) + what;
   }
   surprise(): void {
@@ -254,7 +265,7 @@ export class Breaker {
     this.compare();
     this.refresh();
     this.hooks.send({ t: 'flip', what: 'ram', bit });
-    this.story.innerHTML = `<h2>A cosmic ray</h2><p>Long ago a star exploded, and today a splinter of it hit bit ${bit.toLocaleString('en')} of the memory and flipped it. This really happens to computers, only not as often as you can press this button.</p>`;
+    this.story.innerHTML = `<h2>A cosmic ray</h2><p>Long ago a star exploded. Today a splinter of it hit the air above you, and a piece of that hit bit ${bit.toLocaleString('en')} of the memory and flipped it. This really happens to computers, only not as often as you can press this button.</p>`;
   }
   /** Lend the chip to somebody who needs it in one piece, and take it back as it was. */
   rest(on: boolean): void {
@@ -312,6 +323,10 @@ export class Breaker {
   show(on: boolean): void {
     this.panel.hidden = !on;
     if (!on) this.browse(false);
+  }
+  /** How many transistors there are that can be cut: those in the gates. */
+  get choices(): number {
+    return this.logic.reduce((n, i) => n + this.find.fets(i).length, 0);
   }
   /** What has been cut, and a way to cut it again. */
   get list(): [number, number][] {

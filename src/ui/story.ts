@@ -81,7 +81,7 @@ export function describe(v: View): Words {
   if (w > 0.11)
     return {
       title: 'A game console made of 1s and 0s',
-      body: `The plastic is pretend. The chip is not: it is a finished design for a real process, ${Math.round(countTransistors(v.layout) / 1000)},000 transistors in all, and the game is running on its gates right now.`,
+      body: `The plastic is pretend. The chip is not: it is a finished design for a real process, with ${Math.round(countTransistors(v.layout) / 1000)},000 transistors in its logic and memory, and the game is running on its gates right now.`,
     };
   if (w > 0.017) {
     if (Math.abs(t.x / MM - SCREEN.x) < SCREEN.size / 2 && Math.abs(t.y / MM - SCREEN.y) < SCREEN.size / 2 && w < 0.06)
@@ -156,7 +156,7 @@ export function describe(v: View): Words {
     if (rim)
       return {
         title: 'A landing pad',
-        body: 'The big square is where a gold wire is welded on. Everything around it is protection, so that a spark from your finger does not reach the tiny parts inside.',
+        body: 'The big square is where a gold wire is welded on. Around it are the big transistors that drive that wire, and protection, so that a spark from your finger does not reach the tiny parts inside.',
       };
     return {
       title: 'Five storeys of wire',
@@ -166,7 +166,7 @@ export function describe(v: View): Words {
   if (w > ATOMS && (!c || !block) && rim)
     return {
       title: 'Out on the rim',
-      body: 'There are no gates here, only thick metal and protection. Back up a little and head for the middle, where it glitters.',
+      body: "None of the computer's own gates are here, only pads, thick metal and protection. Back up a little and head for the middle, where it glitters.",
     };
   if (w > ATOMS && (!c || !block))
     return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };

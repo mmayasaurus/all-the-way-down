@@ -184,7 +184,7 @@ export class Tour extends Journey {
     add(6.5, fet.x, fet.y, zd(5.5e-7), 5.5e-7);
     add(4.4, fet.x, fet.y, zd(3e-8), 3e-8, {
       title: 'Under the gate',
-      body: 'Glass above, silicon below. The glass is about a dozen atoms thick. Everything you have ever seen on a screen depends on it not leaking.',
+      body: 'Glass above, silicon below. The glass is less than twenty atoms thick. Everything you have ever seen on a screen depends on it not leaking.',
     });
     add(3.6, fet.x, fet.y, zd(1.1e-8), 1.1e-8);
     add(4.0, NaN, NaN, NaN, 2.1e-9, {

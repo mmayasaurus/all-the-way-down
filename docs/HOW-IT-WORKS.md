@@ -1,7 +1,8 @@
 # How it works
 
-Every picture on the page is drawn from the same three files, and all three came out of the finished
-chip layout. Nothing was drawn by hand to look like a chip.
+Every picture of the chip is drawn from the same three files, and all three came out of its finished
+layout. Nothing in it was drawn by hand to look like a chip. Only the console around it and the depth under each
+transistor are made up.
 
 ```
 hw/rtl/*.v          the design, about 740 lines of Verilog
@@ -11,7 +12,7 @@ the layout          cells, wires and vias, and a timing report for every pin
    │  hw/extract: KLayout and Yosys scripts
    ▼
 public/chip/logic.json      which gates there are and what connects to what
-public/chip/layout.bin.gz   every rectangle, and which wire it belongs to
+public/chip/layout.bin.gz   every rectangle, and which wire it belongs to (not for most of those inside the memory and the pads)
 public/chip/delay.bin       how long each gate takes to react
    │
    ▼
@@ -50,7 +51,7 @@ Zoom in and time slows, until you are watching one tick last several minutes.
 At that point `src/sim/ripple.ts` takes over. It knows the state before the tick and the state after,
 and fills in the journey: the clock edge spreads through its tree of repeaters, the flip-flops change,
 and the news ripples outwards, each gate taking as long as the timing analysis of the layout says. A
-typical tick has around 600 changes and the last one lands about 53 ns in. The clock in the console is much
+typical tick has a few hundred changes and is over in about 42 ns. The longest take 53. The clock in the console is much
 slower than that, so most of every tick is spent waiting. In slow motion the wait is left out: a tick is shown
 as the 80 ns the chip was laid out for. Very deep down, it skips
 ticks in which the gate you are looking at does nothing, and says so.

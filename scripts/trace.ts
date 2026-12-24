@@ -37,6 +37,7 @@ function write() {
 
 async function check() {
   const chip = JSON.parse(readFileSync(process.env.CHIP ?? 'public/chip/logic.json', 'utf8')) as Chip;
+  const light = chip.ports.heart.nets[0];
   let total = 0,
     bad = 0;
   for (const g of games) {
@@ -49,10 +50,12 @@ async function check() {
     let c = 0,
       k = 0,
       first = -1,
+      was = 0,
+      beats = 0,
       left: Buffer = Buffer.alloc(0);
     for await (const part of createReadStream(`${dir}/${g}.trace`, { highWaterMark: 1 << 20 }) as AsyncIterable<Buffer>) {
       const b = left.length ? Buffer.concat([left, part]) : part,
-        n = b.length >> 1;
+        n = Math.floor(b.length / 3);
       for (let i = 0; i < n; i++, c++) {
         if (c === 8) sim.nets[sim.rstNet] = 1;
         while (k < keys.length && keys[k][0] <= c) {
@@ -61,23 +64,31 @@ async function check() {
             sim.nets[net] = (v >> bit) & 1;
           });
         }
-        const p = sim.step(),
-          want = b[i * 2] | (b[i * 2 + 1] << 8);
+        // The heartbeat light is not among the pins that a tick returns, so let every wire settle and look at it.
+        sim.settle();
+        const heart = sim.nets[light],
+          p = sim.step(),
+          all = p | (heart << 16),
+          want = b[i * 3] | (b[i * 3 + 1] << 8) | (b[i * 3 + 2] << 16);
+        beats += +(heart !== was);
+        was = heart;
         // While reset is held the source's pins hold whatever the simulator started them with.
-        if (p !== want && c >= 8 && first < 0) {
+        if (all !== want && c >= 8 && first < 0) {
           first = c;
-          process.stdout.write(`${g}: clock ${c} gates ${p.toString(2).padStart(16, '0')} source ${want.toString(2).padStart(16, '0')}\n`);
+          process.stdout.write(
+            `${g}: clock ${c} gates ${all.toString(2).padStart(17, '0')} source ${want.toString(2).padStart(17, '0')}\n`,
+          );
         }
         sim.nets[sim.misoNet] = cart.step((p >> 12) & 1, (p >> 13) & 1, (p >> 14) & 1);
       }
-      left = b.subarray(n * 2);
+      left = b.subarray(n * 3);
     }
     const ram = readFileSync(`${dir}/${g}.ram`),
       same = Buffer.compare(ram, Buffer.from(sim.ram)) === 0;
     total += c;
     if (first >= 0 || !same || !c) bad++;
     process.stdout.write(
-      `${g.padEnd(11)} ${c} clocks, pins ${first < 0 ? 'identical' : `differ from ${first}`}, memory at the end ${same ? 'identical' : 'DIFFERENT'}\n`,
+      `${g.padEnd(11)} ${c} clocks, ${beats} heartbeats, pins ${first < 0 ? 'identical' : `differ from ${first}`}, memory at the end ${same ? 'identical' : 'DIFFERENT'}\n`,
     );
   }
   process.stdout.write(`${total} clocks compared, ${bad} of ${games.length} games differ\n`);
@@ -92,7 +103,7 @@ function golden() {
       for (let c = 0; c < 600_000; c += step)
         hashes.push(
           createHash('sha256')
-            .update(t.subarray(Math.max(c, 8) * 2, (c + step) * 2))
+            .update(t.subarray(Math.max(c, 8) * 3, (c + step) * 3))
             .digest('hex')
             .slice(0, 16),
         );

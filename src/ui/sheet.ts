@@ -28,7 +28,7 @@ export const SHEET: [string, [code: string, what: string][]][] = [
     'Make a noise',
     [
       ['note(0, 0x49);', 'On voice 0 or 1, octave 4, semitone 9: concert A. note(0, 0) is silence.'],
-      ['tone(1, 700);', 'The speaker flips every 700 ticks. Smaller is higher, and 0 is silence.'],
+      ['tone(1, 700);', 'The speaker flips about every 700 ticks. Smaller is higher, and 0 is silence.'],
       ['noise(200);', 'A crash, on voice 1.'],
     ],
   ],

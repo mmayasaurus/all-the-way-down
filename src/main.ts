@@ -301,7 +301,7 @@ async function start() {
   });
   const repair = new Repair(hud.root, chip, find, inner, layout.get('instType').length, {
     send,
-    transistors: countTransistors(layout),
+    transistors: breaker.choices,
     freeze: (on) => {
       paused = on;
       sentPace = -1;

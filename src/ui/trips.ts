@@ -2,7 +2,7 @@
 export type Trip = 'dot' | 'press';
 const TRIPS: [Trip, string, string][] = [
   ['dot', 'Where does a dot get its colour?', 'From one dot on the screen, down a wire, to the transistor behind it.'],
-  ['press', 'What happens when you press a button?', 'Two consoles, one finger. Follow the difference until it is everywhere.'],
+  ['press', 'What happens when you press a button?', 'Two consoles, one finger. Follow the difference until it is all over the chip.'],
 ];
 
 export class Trips {

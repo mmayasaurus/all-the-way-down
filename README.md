@@ -23,15 +23,15 @@ well break.
 - **Break it.** Pick *Break* and tap a transistor, or let the page choose. From then on a healthy console runs
   next to yours, and the page can light up every wire and every bit that is not as it should be. Hold `R` to
   rewind time.
-- **Fix it.** Under *Fix* there is a repair shop, with 158 broken consoles in line. In each, one transistor out of
-  765,382 is cut, and you have to find it. Run it next to one that works, stop time at the first mistake, and
-  follow the light back to the gate where it begins: what goes in is right, and what comes out is wrong.
+- **Fix it.** Under *Fix* there is a repair shop, with 158 broken consoles in line. In each, one transistor is cut,
+  out of the 91,446 in its gates, and you have to find it. Run it next to one that works, stop time at the first
+  mistake, and follow the light back to the gate where it begins: what goes in is right, and what comes out is wrong.
 - **Visit the museum.** It is under *Break*: twenty-four consoles with one transistor cut in each. A turtle that
   keeps getting longer, a game that spells SCORE as QAMPE, and twelve Mandelbrot sets drawn by chips that cannot
   quite add up.
 - **Ask what happens when you press a button.** It is under *Tour*. Two identical consoles run side by
   side, somebody presses A on one of them, and only the wires that differ are lit: first one, then six,
-  then, a few thousand ticks later, everything.
+  then, a few thousand ticks later, a thousand or more, all over the chip.
 - **Point at a wire.** It lights up from end to end and shows its last 64 ticks. Turn on *Sound* and
   you can hear it. Go deep enough with the sound on and each tick of the clock is a shower of rain: every
   drop is one wire changing.
@@ -55,7 +55,7 @@ well break.
 | --- | --- |
 | The processor, written for this in Verilog and laid out with open tools | The console, its circuit board and the package. Only the wiring between them matches the chip's pins |
 | Every wire, contact and transistor on the chip, in its place and at its size | The colours |
-| Every 1 and 0, on every wire and in every memory cell. The logic is worked out gate by gate; the memory blocks are kept as a list of bits | Electrons are dots: far too few, far too slow |
+| Every 1 and 0, on every wire of the logic and in every memory cell. The logic is worked out gate by gate. The memory blocks are kept as a list of bits, so the wires inside them stay dark | Electrons are dots: far too few, far too slow |
 | The order in which gates switch, and how long each takes, from the timing analysis of the layout | The shape of the silicon *under* each transistor. A layout is flat, so the depth is a typical profile |
 | What happens when you cut a transistor, worked out from the ones that are left | The atoms are tidier than nature, and there is probably no console in them |
 
@@ -67,7 +67,7 @@ it does not.
 That is the claim worth doubting, so there are tests for it.
 
 - The gates come out of the finished layout, not out of the source code. For all eight games they match a
-  simulation of the Verilog source on every pin, on every one of 24 million clock ticks, and leave the same
+  simulation of the Verilog source on every output pin, on every one of 24 million clock ticks, and leave the same
   8 KB in memory (`scripts/trace.ts`). A shorter version runs on every push.
 - They pass the 42 official [riscv-tests](https://github.com/riscv-software-src/riscv-tests) for the
   instructions this processor has.
@@ -80,8 +80,8 @@ That is the claim worth doubting, so there are tests for it.
   and with random damage.
 
 And one for fun: `scripts/breaks.ts` cut 1,800 transistors, one at a time, and watched the game for three
-seconds each. 1,185 cuts changed nothing. In 229 cases the game went differently but looked perfectly
-normal. 194 spoiled the picture, 186 froze it and 6 crashed the processor outright.
+seconds each. 1,185 made no difference you could see. In 229 cases the game went differently but looked
+normal, or nearly. 194 spoiled the picture, 186 froze it and 6 crashed the processor outright.
 
 ## Run it yourself
 

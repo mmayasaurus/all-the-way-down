@@ -358,7 +358,7 @@ export class Repair {
     if (state === 'idle')
       h(
         'The repair shop',
-        `People bring in consoles that have gone wrong. In each of them, one transistor out of ${all} is cut. Find it, and mend it.${ledger.size ? ` You have mended ${ledger.size} of ${JOBS.length} so far.` : ''}`,
+        `People bring in consoles that have gone wrong. In each of them, one transistor is cut, out of the ${all} in its gates. Find it, and mend it.${ledger.size ? ` You have mended ${ledger.size} of ${JOBS.length} so far.` : ''}`,
       );
     if (state === 'arriving' && job) h(`“${job.says}”`, `Console no. ${n}. It always starts well. Give it a moment.`);
     if (state === 'running' && job)

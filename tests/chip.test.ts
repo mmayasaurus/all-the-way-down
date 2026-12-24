@@ -20,21 +20,27 @@ function* pins(sim: GateSim, program: Uint8Array, keys: number[][], clocks: numb
         sim.nets[n] = (v >> i) & 1;
       });
     }
-    const p = sim.step();
-    yield p;
+    // All 17 outputs. A tick returns 16 of them; the last is the light that blinks once a second.
+    sim.settle();
+    const heart = sim.nets[chip.ports.heart.nets[0]],
+      p = sim.step();
+    yield p | (heart << 16);
     sim.nets[sim.misoNet] = cart.step((p >> 12) & 1, (p >> 13) & 1, (p >> 14) & 1);
   }
 }
 function fingerprint(sim: GateSim, program: Uint8Array, keys: number[][], step: number, parts: number): string[] {
   const out: string[] = [],
-    buf = new Uint16Array(step);
+    buf = new Uint8Array(step * 3);
   let c = 0;
   for (const p of pins(sim, program, keys, step * parts)) {
-    buf[c % step] = p;
+    const at = (c % step) * 3;
+    buf[at] = p;
+    buf[at + 1] = p >> 8;
+    buf[at + 2] = p >> 16;
     if (++c % step === 0)
       out.push(
         createHash('sha256')
-          .update(new Uint8Array(buf.buffer, c === step ? 16 : 0))
+          .update(buf.subarray(c === step ? 24 : 0))
           .digest('hex')
           .slice(0, 16),
       );
