@@ -23,6 +23,6 @@ it('two copies of a console stay alike until somebody presses a button on one', 
 it('never shows a turtle that is half rubbed out', async () => {
   let seed = 9; const m = new Machine(await GateSim.create(chip)); m.boot(program, () => (seed = Math.imul(seed, 1664525) + 1013904223 | 0)); for (let i = 0; i < 400000; i++) m.tick();
   const green = (px: Uint8Array) => px.reduce((n, v) => n + Number(v === 3), 0); let live = 0;
-  for (let f = 0; f < 200; f++) { for (let i = 0; i < 4096; i++) m.tick(); const n = green(m.picture); expect(n === 0 || n === 72, `${n} green dots`).toBe(true); if (green(m.screen.px) !== n) live++; }
+  for (let f = 0; f < 200; f++) { for (let i = 0; i < 3701; i++) m.tick(); const n = green(m.picture); expect(n === 0 || n === 72, `${n} green dots`).toBe(true); if (green(m.screen.px) !== n) live++; }
   expect(live).toBeGreaterThan(10);      // or the test would prove nothing
 }, 30000);
