@@ -74,6 +74,8 @@ export class Dive {
     const slack = this.goal / this.rig.dist; if (slack < 0.02 || slack > 50) this.goal = this.rig.dist * (slack < 1 ? 0.02 : 50);
     this.anchor = { nx, ny }; this.goto = undefined; this.flight = undefined;
   }
+  /** Drop whatever was going on: flights, glides and all. */
+  rest(): void { this.anchor = this.goto = this.flight = undefined; this.vx = this.vy = 0; this.goal = this.rig.dist; }
   /** Forget the pointer and head for a place instead. */
   aim(at: { x: number; y: number } | undefined): void { this.anchor = undefined; this.flight = undefined; this.goto = at; }
   private goto: { x: number; y: number } | undefined;

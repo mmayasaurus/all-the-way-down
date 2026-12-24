@@ -32,8 +32,10 @@ vec4 wireState(int net) {
 vec3 studio(vec3 r) {
   float up = r.z * 0.5 + 0.5;
   vec3 c = mix(vec3(0.010, 0.014, 0.022), vec3(0.10, 0.13, 0.17), smoothstep(0.35, 1.0, up));
-  float a = exp(-pow((r.x * 0.8 - r.y * 0.6 + 0.42) * 3.4, 2.0)) * smoothstep(0.0, 0.5, r.z);
-  float b = exp(-pow((r.x * 0.5 + r.y * 0.86 - 0.50) * 4.2, 2.0)) * smoothstep(0.0, 0.4, r.z);
+  // Written out, because pow() of a negative number is anybody's guess, and on some phones it is black.
+  float p = (r.x * 0.8 - r.y * 0.6 + 0.42) * 3.4, q = (r.x * 0.5 + r.y * 0.86 - 0.50) * 4.2;
+  float a = exp(-p * p) * smoothstep(0.0, 0.5, r.z);
+  float b = exp(-q * q) * smoothstep(0.0, 0.4, r.z);
   return c + a * vec3(0.46, 0.37, 0.28) + b * vec3(0.13, 0.25, 0.38);
 }
 
@@ -46,7 +48,7 @@ vec3 film(float thick, float cosv) {
 vec3 surface(int layer, vec3 n, vec3 v, float z, vec4 st) {
   vec3 base = uTint[layer];
   vec3 r = reflect(-v, n);
-  float nv = max(dot(n, v), 0.0), fres = pow(1.0 - nv, 5.0);
+  float nv = clamp(dot(n, v), 0.0, 1.0), fres = pow(1.0 - nv, 5.0);
   bool metal = layer >= 9;
   vec3 oil = film(0.35 + z * 0.00016, nv);
   vec3 tint = base * (0.78 + 0.44 * oil);
@@ -155,7 +157,7 @@ void main() {
   if (vLayer >= 7 && uPx < 2.4) {
     float size = vLayer == 7 ? 13.0 : vLayer == 8 ? 17.0 : 44.0;                    // in units of 5 nm
     vec2 q = n.z > 0.5 ? vAt.xy : abs(vFace.x) > 0.5 ? vAt.yz : vAt.xz;
-    fine = smoothstep(0.17, 0.05, uPx / size) * smoothstep(0.004, 0.012, uPx);
+    fine = (1.0 - smoothstep(0.05, 0.17, uPx / size)) * smoothstep(0.004, 0.012, uPx);
     if (fine > 0.0) { g = grain(q / size + float(vLayer) * 7.3); n = normalize(n + (vec3(g.yz, g.y * g.z) - 0.4) * (vLayer == 7 ? 0.55 : 0.22) * fine); }
   }
   vec3 c = surface(vLayer, n, v, vZ, vState);

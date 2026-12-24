@@ -46,7 +46,7 @@ export class Editor {
 
   constructor(parent: HTMLElement, memory: MemoryMap, hooks: EditorHooks) {
     this.hooks = hooks; this.memory = memory;
-    this.panel.className = 'panel editor'; this.panel.hidden = true; this.host.className = 'code'; this.status.className = 'status'; this.vars.className = 'vars'; this.now.className = 'now';
+    this.panel.className = 'panel editor'; this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Code'); this.host.className = 'code'; this.status.className = 'status'; this.vars.className = 'vars'; this.now.className = 'now';
     const bar = document.createElement('div'); bar.className = 'row';
     const btn = (t: string, f: () => void) => { const b = document.createElement('button'); b.textContent = t; b.addEventListener('click', f); bar.append(b); return b; };
     btn('Start again', () => this.build(true));

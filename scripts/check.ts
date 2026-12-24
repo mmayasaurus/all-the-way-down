@@ -65,6 +65,13 @@ await press('Tour'); const choice = await page.locator('.trips button').count();
 const parted = await page.waitForFunction(() => (document.querySelector('.tally') as HTMLElement).innerText.startsWith('1 wire differs'), undefined, { timeout: 20000 }).then(() => true, () => false); await page.waitForTimeout(500);
 ok('the button tour starts a second console', choice === 2 && parted && await twin() && (await caption()) === 'One finger', await caption());
 await page.mouse.move(700, 300); await page.mouse.wheel(0, 200); await page.waitForTimeout(700); ok('scrolling ends a tour', !(await twin()) && await page.locator('.tools [aria-pressed=true]').count() === 0);
+// It borrowed the console for Dive. Afterwards the visitor's own cartridge is back, and so is their damage.
+await press('Code'); await page.waitForSelector('.cm-content'); await page.waitForTimeout(900); const after = await page.evaluate(() => document.querySelector('.cm-content')!.textContent!.slice(0, 40)); await press('Code'); ok('the button tour puts the cartridge back', after.startsWith('// Bricks'), after);
+await press('Break'); await cut(); await press('Break'); const marks = () => page.evaluate(() => [document.querySelectorAll('.wound').length, (document.querySelector('.wounds') as HTMLElement).hidden ? 1 : 0].join());
+await press('Tour'); await page.getByRole('button', { name: /What happens/ }).click(); await page.keyboard.down('z'); await page.waitForTimeout(9000); const during = await marks(), tally = await page.evaluate(() => (document.querySelector('.tally') as HTMLElement).innerText);
+await page.keyboard.up('z'); await page.keyboard.press('r'); await page.waitForTimeout(900); const mended = await marks();
+ok('it uses a sound chip and ignores other fingers', during === '1,1' && tally.startsWith('1 wire differs'), `${during} ${tally}`); ok('rewinding ends it, and the cut is back', mended === '1,0' && await page.locator('.tools [aria-pressed=true]').count() === 0, mended);
+await press('Break'); await page.getByRole('button', { name: 'Mend everything' }).click(); await page.keyboard.press('Escape'); await page.waitForTimeout(300); ok('Escape puts a tool away', await page.locator('.panel:not([hidden])').count() === 0);
 await press('Tour'); await page.getByRole('button', { name: /Where does a dot/ }).click(); await page.waitForTimeout(3000); const dot = await caption(); await press('Tour'); await page.waitForTimeout(700); ok('the dot tour asks about a dot', dot.startsWith('Why is this dot'), dot);
 await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500);
 

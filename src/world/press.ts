@@ -17,7 +17,7 @@ import { FULL } from './time.ts';
 
 const A = 4;                                         // the button
 interface Flop { cell: number; q: number; x: number; y: number; }
-export interface PressHooks { send(m: ToSim): void; /** put a fresh game in */ restart(): void; frame(): SimFrame | undefined; }
+export interface PressHooks { send(m: ToSim): void; /** a sound chip and a fresh game */ restart(): void; /** everything back as it was */ restore(): void; frame(): SimFrame | undefined; }
 
 export class Press extends Journey {
   private readonly chip: Chip;
@@ -27,6 +27,8 @@ export class Press extends Journey {
   private readonly flops = new Map<number, Flop>();
   private readonly chain: Flop[] = [];
   private lands: number[] | undefined;
+  /** seconds since the other console was last seen, once there is meant to be one */
+  private alone: number | undefined;
   /** a remark for the tally: how long nothing happened, and so on */
   note = '';
 
@@ -56,7 +58,13 @@ export class Press extends Journey {
   }
 
   /** `until` has found where the two part ways. */
-  there(ticks: number, lands: number[]): void { this.lands = lands; if (ticks > 1) this.note = `${ticks.toLocaleString('en')} ticks later`; }
+  there(ticks: number, lands: number[]): void { if (this.on && !lands.length) { this.stop(true); return; } this.lands = lands; if (ticks > 1) this.note = `${ticks.toLocaleString('en')} ticks later`; }
+
+  /** Without a second console there is no story to tell. */
+  override fly(dt: number): void {
+    if (this.alone !== undefined && (this.alone = this.hooks.frame()?.other ? 0 : this.alone + dt) > 8) { this.stop(true); return; }
+    super.fly(dt);
+  }
 
   start(): boolean {
     const { chip, layout: L, hooks, chain } = this; if (chain.length < 2) return false;
@@ -65,11 +73,11 @@ export class Press extends Journey {
     const differs = (n: number) => (hooks.frame()?.other?.odd[n] ?? 0) > 127;
     const go = (nets: Iterable<number>, early = false) => { this.lands = undefined; hooks.send({ t: 'until', nets: [...nets], early }); };
     const [, kx, ky] = KEYS[A], [f1, f2] = chain, p1 = on(f1), p2 = on(f2), pad = on(pads(L).find((k) => k.cell >= 0 && chip.cells[k.cell].n === `io_key${A}`) ?? { x: 0, y: L.h / 2 });
-    this.begin(); this.note = ''; hooks.restart();
+    this.begin(); this.note = ''; this.alone = undefined; hooks.restart();
     const title = 'What happens when you press a button?';
     this.add(2.4, 0, 0, 0, this.home, { say: { title, body: 'Here are two consoles, alike down to the last bit. In a moment somebody presses A on one of them and leaves the other alone.' }, until: () => { const f = hooks.frame(); return !!f?.ready && f.clocks > 330000; } });
     this.add(3.6, 0, 0, 0, this.home);
-    this.add(2.6, (kx - 4) * MM, (ky + 1) * MM, 0, 0.115 * this.back, { act: () => { this.pace = 0; this.keys = 1 << A; hooks.send({ t: 'whatif', alone: 1 << A }); }, say: { title: 'One finger', body: 'Time is standing still. From now on only one thing is lit: whatever is different in the console that was touched. So far, that is a single strip of copper.' } });
+    this.add(2.6, (kx - 4) * MM, (ky + 1) * MM, 0, 0.115 * this.back, { act: () => { this.pace = 0; this.keys = 1 << A; this.alone = 0; hooks.send({ t: 'whatif', alone: 1 << A }); }, say: { title: 'One finger', body: 'Time is standing still. From now on only one thing is lit: whatever is different in the console that was touched. So far, that is a single strip of copper.' } });
     // Along the copper, to the chip.
     const route = PCB.routes.find((r) => r.net === `key${A}`)!, from = (p: number[]) => Math.hypot(p[0] - PCB.chip[0], p[1] - PCB.chip[1]), pts = from(route.pts[0]) < from(route.pts[route.pts.length - 1]) ? [...route.pts].reverse() : route.pts, zb = Z.boardTop * MM;
     // Start where the copper comes out from under the button.
@@ -95,14 +103,14 @@ export class Press extends Journey {
     const { chip, layout: L } = this, to = (this.lands ?? []).map((n) => this.flops.get(n)).find((f) => f), a = on(this.chain[1]); if (!to) { this.finish(near, on); return; }
     const b = on(to), mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, gap = Math.hypot(a.x - b.x, a.y - b.y), d = Math.max(9e-5, gap * 1.35), name = /x(\d+)\[(\d+)\]/.exec(chip.nets[to.q]);
     near(2.4, mid, d, { say: { title: 'The game asks', body: 'One instruction reads all eight buttons at once. Watch the answer find its way through the gates, to a register in the processor.' }, act: () => { this.pace = 0.2; } });
-    near(4.4, mid, d, { act: () => { this.pace = 1.4; }, until: () => (this.hooks.frame()?.other?.odd[to.q] ?? 0) > 127 });
+    near(4.4, mid, d, { act: () => { this.pace = 1.4; }, until: () => { if ((this.hooks.frame()?.other?.odd[to.q] ?? 0) <= 127) return false; this.pace = 0; return true; } });
     near(2.8, b, 1.6e-5, { act: () => { this.pace = 0; this.note = ''; }, say: { title: name ? `Register ${name[1]}, bit ${name[2]}` : 'A register', body: 'The finger is a number now. The processor can do sums with it, compare it, and act on it.' } });
     const steer = [...this.flops.values()].filter((f) => chip.modules[chip.cells[f.cell].m] === 'u_core.u_pc').map((f) => f.q);
     near(3.4, b, 1.6e-5, { act: () => go(steer) });
     const c = on({ x: L.w / 2, y: L.h / 2 });
     near(3.0, c, 4.6e-4, { until: () => !!this.lands, say: { title: 'A fork in the road', body: 'If a button is down, do this; if not, do that. The two processors have marched in step until now, instruction for instruction. Here is where they part.' } });
     near(2.5, c, 4.6e-4, { act: () => { this.pace = 0.35; } });
-    near(5.0, c, 5.2e-4, { act: () => { this.pace = 1.6; }, say: { title: 'And they never meet again', body: 'Each tick, the difference leaks into something new. One of them is starting a game. The other is still waiting for somebody.' } });
+    near(5.0, c, 5.2e-4, { act: () => { this.pace = 1.6; this.note = ''; }, say: { title: 'And they never meet again', body: 'Each tick, the difference leaks into something new. One of them is starting a game. The other is still waiting for somebody.' } });
     near(3.0, c, 5.6e-4, { act: () => { this.pace = 14; } });
     near(3.5, c, 9e-4, { act: () => { this.pace = 700; } });
     this.finish(near, on);
@@ -114,5 +122,5 @@ export class Press extends Journey {
     this.add(4.5, 0, 0, 0, this.home * 0.99, { act: () => { this.pace = FULL; }, say: { title: 'One finger, one wire, one bit', body: 'That is all it was. The finger has long gone. The two consoles will never be the same again.' } });
     this.add(5.5, 0, 0, 0, this.home);
   }
-  protected leave(): void { this.hooks.send({ t: 'whatif', alone: 0 }); this.note = ''; }
+  protected leave(): void { this.alone = undefined; this.hooks.send({ t: 'whatif', alone: 0 }); this.note = ''; this.hooks.restore(); }
 }

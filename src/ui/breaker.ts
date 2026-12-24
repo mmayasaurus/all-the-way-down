@@ -49,7 +49,7 @@ export class Breaker {
     this.mendBtn = btn('Mend everything', () => this.mend());
     this.lightBtn = btn('Light up the damage', () => { this.lit = !this.lit; this.refresh(); });
     row.append(btn('Cut one for me', () => this.surprise()), btn('Cosmic ray', () => this.ray()), this.lightBtn, this.seeBtn, this.mendBtn);
-    this.toll.hidden = true; this.panel.append(this.story, this.toll, row); this.panel.hidden = true; parent.append(this.marks, this.panel); this.refresh();
+    this.toll.hidden = true; this.panel.append(this.story, this.toll, row); this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Break'); parent.append(this.marks, this.panel); this.refresh();
     this.story.innerHTML = '<h3>Break something</h3><p>Go down to the transistors and tap one to cut it. Or let me choose.</p>';
   }
 
@@ -105,6 +105,13 @@ export class Breaker {
   ray(): void {
     const bit = Math.floor(Math.random() * 65536); this.compare(); this.refresh(); this.hooks.send({ t: 'flip', what: 'ram', bit });
     this.story.innerHTML = `<h3>A cosmic ray</h3><p>Long ago a star exploded, and today a splinter of it hit bit ${bit.toLocaleString('en')} of the memory and flipped it. This really happens to computers, only not as often as you can press this button.</p>`;
+  }
+  /** Lend the chip to somebody who needs it in one piece, and take it back as it was. */
+  rest(on: boolean): void {
+    if (!this.wounds.length) { if (on) { this.healthy = this.lit = false; this.refresh(); } return; }
+    for (const w of this.wounds) this.inner.break(w.inst, w.fet, on ? 'ok' : 'cut');
+    this.marks.hidden = on; this.healthy = this.lit = false;
+    if (on) this.hooks.send({ t: 'faults', list: [] }); else this.apply();
   }
   mend(): void {
     for (const w of this.wounds) { w.el.remove(); this.inner.break(w.inst, w.fet, 'ok'); }

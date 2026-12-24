@@ -48,7 +48,7 @@ void main() {
       // Either side of a gate leans a sliver of nitride, which kept the source and drain at arm's length while they were made.
       float in_ = -dist.x; if (k == 0 || k > 2 || in_ < 0.0 || in_ > 48.0 || -dist.y < in_ + 12.0) discard;
       float out_ = length(vec2(in_ / 46.0, max(0.0, -deep - 60.0) / 115.0)) - 1.0; if (out_ > 0.0) discard;
-      c = mix(vec3(0.090, 0.135, 0.190), vec3(0.24, 0.34, 0.43), smoothstep(-0.30, 0.0, out_)) * (0.8 + 0.4 * smoothstep(170.0, 0.0, -deep));
+      c = mix(vec3(0.090, 0.135, 0.190), vec3(0.24, 0.34, 0.43), smoothstep(-0.30, 0.0, out_)) * (0.8 + 0.4 * (1.0 - smoothstep(0.0, 170.0, -deep)));
     }
   } else {
     vec3 body = well ? vec3(0.085, 0.050, 0.150) : vec3(0.030, 0.050, 0.130);
@@ -106,7 +106,7 @@ void main() {
   vec3 n = vec3(q, sqrt(max(0.0, 1.0 - r2)));
   int k = int(vKind + 0.5);
   vec3 base = k == 0 ? vec3(0.16, 0.27, 0.52) : k == 1 ? vec3(0.50, 0.55, 0.62) : k == 2 ? vec3(0.62, 0.13, 0.17) : k == 4 ? vec3(0.42, 0.16, 0.42) : vec3(0.95, 0.66, 0.20);
-  float l = max(0.0, dot(n, normalize(vec3(-0.45, 0.75, 0.6)))), rim = pow(1.0 - n.z, 3.0);
+  float l = max(0.0, dot(n, normalize(vec3(-0.45, 0.75, 0.6)))), rim = pow(clamp(1.0 - n.z, 0.0, 1.0), 3.0);
   vec3 c = base * (0.16 + 1.15 * l) + pow(max(0.0, dot(reflect(vec3(0.0, 0.0, -1.0), n), normalize(vec3(-0.45, 0.75, 0.6)))), 24.0) * 0.55 + rim * base * 0.8;
   if (k == 0) c += uCharge * uOn * (0.10 + 0.35 * rim);
   if (k == 3) c += base * 0.35;
@@ -135,7 +135,7 @@ precision highp float; in vec2 q; flat in vec2 v; uniform float uSoft, uShow; ou
 void main() {
   float r = length(q); if (r > 1.0) discard;
   // Electrons are bright points. Holes, the gaps they leave, are drawn as rings.
-  float dot_ = exp(-r * r * mix(9.0, 3.2, uSoft)), ring = exp(-pow((r - 0.42) * 7.0, 2.0)) * 0.9;
+  float dot_ = exp(-r * r * mix(9.0, 3.2, uSoft)), off = (r - 0.42) * 7.0, ring = exp(-off * off) * 0.9;
   vec3 c = v.y > 0.0 ? vec3(0.45, 0.88, 1.0) * dot_ + vec3(0.7) * exp(-r * r * 40.0) * (1.0 - uSoft) : vec3(1.0, 0.45, 0.62) * mix(ring, dot_, uSoft);
   color = vec4(c * v.x * uShow * (1.0 - 0.80 * uSoft) * (1.0 - smoothstep(0.7, 1.0, r)), 0.0);
 }`;

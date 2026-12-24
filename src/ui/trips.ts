@@ -8,7 +8,7 @@ const TRIPS: [Trip, string, string][] = [
 export class Trips {
   readonly panel = document.createElement('section');
   constructor(parent: HTMLElement, pick: (t: Trip) => void) {
-    this.panel.className = 'panel trips'; this.panel.hidden = true;
+    this.panel.className = 'panel trips'; this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Tours');
     const h = document.createElement('h3'); h.textContent = 'Where to?'; this.panel.append(h);
     for (const [id, title, body] of TRIPS) {
       const b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('span'); t.textContent = title; s.textContent = body;
@@ -16,5 +16,5 @@ export class Trips {
     }
     parent.append(this.panel);
   }
-  show(on: boolean): void { this.panel.hidden = !on; }
+  show(on: boolean): void { this.panel.hidden = !on; if (on) this.panel.querySelector('button')?.focus({ preventScroll: true }); }
 }

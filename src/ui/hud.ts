@@ -92,6 +92,7 @@ export class Hud {
   /** Tools that are switched on. */
   open(): ToolName[] { return [...this.tools].filter(([, b]) => b.getAttribute('aria-pressed') === 'true').map(([id]) => id); }
   click(id: ToolName): void { this.tools.get(id)?.click(); }
+  focus(id: ToolName): void { this.tools.get(id)?.focus({ preventScroll: true }); }
   press(id: ToolName, on: boolean): void { this.tools.get(id)?.setAttribute('aria-pressed', String(on)); }
   hint(text: string | undefined): void { if (text) this.hintEl.textContent = text; this.hintEl.classList.toggle('off', !text); }
   say(w: Words): void {
