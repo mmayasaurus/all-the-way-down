@@ -53,6 +53,9 @@ export class GateSim {
   readonly sramCells: number[];
 
   readonly chip: Chip;
+  private readonly dout32: Uint32Array;
+  /** memory output wire -> word and bit where the fast version keeps it */
+  private readonly packed = new Map<number, number>();
 
   private constructor(chip: Chip) {
     this.chip = chip;
@@ -62,6 +65,8 @@ export class GateSim {
     this.ram = new Uint8Array(this.memory.buffer, RAM_BASE, 4 * SRAM_WORDS * 4);
     this.ram32 = new Uint32Array(this.memory.buffer, RAM_BASE, 4 * SRAM_WORDS);
     this.nets[1] = 1;
+    this.dout32 = new Uint32Array(this.memory.buffer, DOUT_BASE, 8);
+    chip.cells.filter((c) => c.sram).forEach((c, bank) => [c.sram!.dout0, c.sram!.dout1].forEach((port, k) => port.forEach((n, i) => { if (n > 1) this.packed.set(n, (bank * 2 + k) << 5 | i); })));
     this.keyNets = chip.ports.key.nets;
     this.rstNet = chip.ports.rst_n.nets[0];
     this.misoNet = chip.ports.cart_miso.nets[0];
@@ -81,9 +86,12 @@ export class GateSim {
     return s;
   }
 
-  /** Recompile, for example after a transistor has been cut. State carries over. */
-  async rebuild(faults: Fault[]): Promise<void> {
-    const bin = generate(this.chip, faults);
+  /**
+   * Recompile, for example after a transistor has been cut. State carries over. `tap` is a wire that
+   * `peek` should be able to read after every tick, even if the fast version would not have written it down.
+   */
+  async rebuild(faults: Fault[], tap = -1): Promise<void> {
+    const bin = generate(this.chip, faults, tap);
     const { instance } = await WebAssembly.instantiate(bin, { env: { m: this.memory } });
     this.stepFn = instance.exports.step as () => number;
     this.settleFn = instance.exports.settle as () => void;
@@ -94,12 +102,15 @@ export class GateSim {
   /** Let every wire reach its final value for the current state, without a clock edge. */
   settle(): void { this.settleFn(); }
 
+  /** One wire's value, without settling the rest of the chip. */
+  peek(net: number): number { const d = this.packed.get(net); return d === undefined ? this.nets[net] : this.dout32[d >> 5] >>> (d & 31) & 1; }
+
   /** Everything there is to know about the machine right now, as one block of bytes. */
   save(): Uint8Array { return new Uint8Array(this.memory.buffer).slice(0, NET_BASE + this.nets.length); }
   restore(b: Uint8Array): void { new Uint8Array(this.memory.buffer).set(b); }
 
   /** The eight words the memories are currently presenting (two ports x four banks). */
-  get douts(): Uint32Array { return new Uint32Array(this.memory.buffer, DOUT_BASE, 8); }
+  get douts(): Uint32Array { return this.dout32; }
 }
 
 /** Order combinational cells so that each comes after everything it reads. */
@@ -171,7 +182,7 @@ interface Gen {
  */
 export const CHUNK = { size: 150 };
 
-function generate(chip: Chip, faults: Fault[]): Uint8Array<ArrayBuffer> {
+function generate(chip: Chip, faults: Fault[], tap: number): Uint8Array<ArrayBuffer> {
   const { order, flops, srams } = levelize(chip);
   const clk = clockTree(chip);
   for (const f of flops) {
@@ -193,6 +204,7 @@ function generate(chip: Chip, faults: Fault[]): Uint8Array<ArrayBuffer> {
   for (const fi of flops) { const c = chip.cells[fi]; chip.types[c.t].pins.forEach(([, d], pi) => { if (d === 'i' && c.p![pi] >= 0) shared[c.p![pi]] = 1; }); }
   for (const si of srams) { const s = chip.cells[si].sram!; for (const n of [...s.csb0, ...s.web0, ...s.wmask0, ...s.addr0, ...s.din0, ...s.csb1, ...s.addr1]) shared[n] = 1; }
   for (const pt of Object.values(chip.ports)) for (const n of pt.nets) shared[n] = 1;
+  if (tap > 1) shared[tap] = 1;
   for (const ci of damaged) for (const n of chip.cells[ci].p ?? []) if (n >= 0) shared[n] = 1;
 
   const g: Gen = { chip, order, flops, srams, clk, faults: new Map(faults.map((f) => [`${f.cell}:${f.pin}`, f])), shared, chunks };

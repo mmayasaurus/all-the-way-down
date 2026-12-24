@@ -199,6 +199,9 @@ def main(def_path, nl, out_dir):
             wires.append((code, morton(b.left // 40000, b.bottom // 40000), n, b.left, b.bottom, b.right, b.top))
             for gx in range(b.left // cell, b.right // cell + 1):
                 for gy in range(b.bottom // cell, b.top // cell + 1): grid[gx, gy].append((b, n))
+    art = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../art/turtles.json')
+    if top_name == 'turtle_chip' and os.path.exists(art):       # drawings in the top metal, connected to nothing
+        for b in json.load(open(art)): wires.append((LI['met5'], morton(b[0] // 40000, b[1] // 40000), 65535, *b))
     wires.sort()
     out.add('wireLayer', 'B', [w[0] for w in wires]); out.add('wireNet', 'H', [w[2] for w in wires])
     out.add('wireBox', 'i', [round(v / G) for w in wires for v in w[3:]])

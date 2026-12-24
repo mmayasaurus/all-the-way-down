@@ -4,7 +4,7 @@ import type { Chip } from '../sim/chip.ts';
 import type { SimFrame } from '../sim/worker.ts';
 import { BUTTONS, DIE, DPAD, MM, SCREEN } from '../world/places.ts';
 import type { Words } from './hud.ts';
-import { blockOf, cellWords, size } from './words.ts';
+import { blockOf, size, wordsFor } from './words.ts';
 
 /** What to say about whatever is in view. */
 
@@ -25,7 +25,6 @@ export function countTransistors(layout: Layout): number {
   return transistors;
 }
 const near = (t: { x: number; y: number }, x: number, y: number, r: number) => Math.hypot(t.x / MM - x, t.y / MM - y) < r;
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function describe(v: View): Words {
   const { width: w, target: t, chip, last } = v;
@@ -56,10 +55,10 @@ export function describe(v: View): Words {
   const c = v.inst >= 0 ? v.find.chipCell(v.inst) : undefined, block = c ? blockOf(chip, c.m) : undefined;
   if (w > 3e-5) {
     if (x < 42000 || y < 42000 || x > W - 42000 || y > H - 42000) return { title: 'A landing pad', body: 'The big square is where a gold wire is welded on. Everything around it is protection, so that a spark from your finger does not reach the tiny parts inside.' };
-    return { title: 'Five storeys of wire', body: `Bright wires say 1, dark wires say 0, and the ones that flicker are changing as you watch. ${cap(near2(v))} is below.` };
+    return { title: 'Five storeys of wire', body: `Bright wires say 1, dark wires say 0, and the ones that flicker are changing as you watch. The gates below belong to ${near2(v)}.` };
   }
   if (w > 9e-8 && (!c || !block)) return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };
-  const cw = c ? cellWords(chip.types[c.t].name) : undefined;
+  const cw = c ? wordsFor(chip, c) : undefined;
   if (w > 1.5e-6 && cw && block && c) {
     const type = chip.types[c.t], seen = new Set(['VPWR', 'VGND', 'VPB', 'VNB']);
     const pins = type.pins.length > 7 ? [] : type.pins.map(([name, d], i) => ({ name, on: (c.p![i] >= 0 ? v.volts[c.p![i]] : 0) > 127, out: d === 'o' })).filter((p) => !seen.has(p.name)).sort((a, b) => Number(a.out) - Number(b.out));

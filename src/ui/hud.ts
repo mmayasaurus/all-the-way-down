@@ -75,7 +75,7 @@ export class Hud {
     const c = el('canvas', ''); c.width = c.height = 128; this.ctx = c.getContext('2d')!;
     this.mini.append(c, this.miniText); this.mini.addEventListener('click', () => hooks.home()); this.mini.title = 'Go back up';
     this.root.append(el('div', 'shade'), this.name, tools, cap, gauge, this.mini, this.hintEl, this.tag); this.hintEl.classList.add('off');
-    parent.append(this.root); void SVG;
+    this.tag.append(this.tagText, this.scope); this.scope.hidden = true; parent.append(this.root); void SVG;
   }
   private at(width: number): number { return (TOP - Math.log10(width)) / (TOP - BOTTOM); }
 
@@ -106,6 +106,15 @@ export class Hud {
       setTimeout(() => { this.title.textContent = w.title; this.body.textContent = w.body; this.words.classList.remove('off'); }, first ? 0 : 200);
     }
   }
+  private readonly tagText = el('span', ''); private tagHtml = ''; private readonly scope = el('canvas', 'scope'); private drawn = 0;
+  /** What a wire has been doing lately, as on an oscilloscope. At full speed, a fresh look five times a second is plenty. */
+  private draw(t: Uint8Array, steady: boolean): void {
+    const now = performance.now(); if (!steady && now - this.drawn < 200) return; this.drawn = now;
+    const k = 2, w = 196, h = 26, c = this.scope, g = c.getContext('2d')!, step = w / 64, n = Math.min(64, t.length); if (c.width !== w * k) { c.width = w * k; c.height = h * k; }
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); g.strokeStyle = '#ffb45e'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.beginPath();
+    for (let i = 0; i < n; i++) { const y = t[t.length - n + i] ? 4 : h - 4, x = w - (n - i) * step; if (i) g.lineTo(x, y); else g.moveTo(x, y); g.lineTo(x + step, y); }
+    g.stroke();
+  }
   /** The small copy of the game, for when the real screen is out of sight. */
   screen(f: SimFrame, on: boolean): void {
     this.mini.classList.toggle('on', on); if (!on) return;
@@ -113,9 +122,10 @@ export class Hud {
     for (let i = 0; i < d.length; i++) d[i] = pal[f.px[i]];
     this.ctx.putImageData(this.image, 0, 0);
   }
-  label(html: string | undefined, x = 0, y = 0): void {
+  label(html: string | undefined, x = 0, y = 0, trace?: Uint8Array, steady = true): void {
     this.tag.classList.toggle('on', !!html); if (!html) return;
-    if (this.tag.innerHTML !== html) this.tag.innerHTML = html;
+    if (this.tagHtml !== html) { this.tagHtml = html; this.tagText.innerHTML = html; }
+    this.scope.hidden = !trace; if (trace) this.draw(trace, steady);
     const w = this.tag.offsetWidth; this.tag.style.transform = `translate(${Math.round(Math.min(innerWidth - w - 8, Math.max(8, x)))}px, ${Math.round(Math.min(innerHeight - 40, y))}px)`;
   }
 }

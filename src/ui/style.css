@@ -72,6 +72,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .tag { left: 0; top: 0; padding: 4px 10px 5px; border-radius: 7px; background: #0b141bdd; color: #eaf5f0; font-size: 13.5px; font-weight: 560; line-height: 1.3; white-space: nowrap; opacity: 0; transition: opacity 0.15s; will-change: transform; }
 .tag.on { opacity: 1; }
 .tag b { font-weight: 760; }
+.tag .scope { display: block; width: 196px; height: 26px; margin: 5px 0 3px; } .tag .scope[hidden] { display: none; }
 .tag i { font-style: normal; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: #33404b; vertical-align: 0; }
 .tag i.hot { background: #ffa64a; box-shadow: 0 0 8px #ff9a3c; }
 

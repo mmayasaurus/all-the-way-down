@@ -8,6 +8,7 @@ import { CARTS, type Cart } from './games/index.ts';
 import { sizeOf } from './lang/ast.ts';
 import { compile } from './lang/index.ts';
 import { type Chip, drivers } from './sim/chip.ts';
+import { clockTree } from './sim/gatesim.ts';
 import type { FromSim, SimFrame, ToSim } from './sim/worker.ts';
 import { about } from './ui/about.ts';
 import { BitMarks } from './ui/bits.ts';
@@ -16,7 +17,7 @@ import { Editor, fromLink, titleOf } from './ui/editor.ts';
 import { Hud, TURTLE } from './ui/hud.ts';
 import { PlaceNames } from './ui/places.ts';
 import { Shelf } from './ui/shelf.ts';
-import { blockOf, cellWords } from './ui/words.ts';
+import { blockOf, wordsFor } from './ui/words.ts';
 import { Speaker } from './ui/sound.ts';
 import { countTransistors, describe } from './ui/story.ts';
 import { Handheld } from './world/console.ts';
@@ -107,7 +108,7 @@ async function start() {
       if (name === 'code') { if (!on) marks.clear(); editor.show(on).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e))); if (on) editor.open(cart.source); }
       document.body.classList.toggle('busy', ['games', 'break', 'code', 'about'].some((t) => hud.tools.get(t)!.getAttribute('aria-pressed') === 'true'));
       hud.hint(undefined);
-      if (name === 'sound') { send({ t: 'sound', on }); if (on) speaker.start().catch((e: unknown) => { hud.press('sound', false); hud.hint(`No sound: ${e instanceof Error ? e.message : String(e)}`); }); else speaker.stop(); }
+      if (name === 'sound') { send({ t: 'sound', on }); if (on) { hud.hint('Now point at any wire inside the chip to hear it'); speaker.start().catch((e: unknown) => { hud.press('sound', false); hud.hint(`No sound: ${e instanceof Error ? e.message : String(e)}`); }); } else speaker.stop(); }
       if (name === 'break') { breaking = on; canvas.style.cursor = on ? 'crosshair' : ''; breaker.show(on); } },
   });
   const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(place(x, y), 1.9e-6), project: (x, y) => project(x, y), transistors: countTransistors(layout) });
@@ -131,7 +132,7 @@ async function start() {
   // --- hands ---
   const at = (e: { clientX: number; clientY: number }) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2] as const;
   window.addEventListener('wheel', (e) => { if ((e.target as Element).closest('.panel')) return; e.preventDefault(); tour.stop(); const [x, y] = at(e); dive.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.02 : 0.006)), x, y); hud.hint(undefined); }, { passive: false });
-  const touches = new Map<number, PointerEvent>(), pads = new Map<number, number>(); let vx = 0, vy = 0, travelled = 0, downAt = 0, pointer: { clientX: number; clientY: number } | undefined;
+  const touches = new Map<number, PointerEvent>(), pads = new Map<number, number>(); let vx = 0, vy = 0, travelled = 0, downAt = 0, pointer: { clientX: number; clientY: number; pointerType: string } | undefined;
   const padKeys = () => { let b = 0; for (const v of pads.values()) b |= v; return b; };
   /** Which of the console's buttons is here? */
   const button = (e: PointerEvent): number => {
@@ -144,10 +145,11 @@ async function start() {
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     const b = button(e); if (b) { pads.set(e.pointerId, b); return; }
+    if (e.pointerType === 'touch') pointer = e;
     tour.stop(); touches.set(e.pointerId, e); vx = vy = 0; travelled = 0; downAt = performance.now();
   });
   window.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse') pointer = e;
+    if (e.pointerType === 'mouse' || e.pointerType === 'touch' && touches.has(e.pointerId)) pointer = e;
     if (pads.has(e.pointerId)) { const b = button(e); pads.set(e.pointerId, b); return; }
     const was = touches.get(e.pointerId); if (!was) return;
     const dx = e.clientX - was.clientX, dy = e.clientY - was.clientY; travelled += Math.abs(dx) + Math.abs(dy);
@@ -164,6 +166,7 @@ async function start() {
     touches.set(e.pointerId, e);
   });
   const up = (e: PointerEvent) => {
+    if (e.pointerType === 'touch') pointer = undefined;
     if (pads.delete(e.pointerId)) return;
     if (!touches.delete(e.pointerId) || touches.size) return;
     if (travelled < 7 && performance.now() - downAt < 400) tap(...at(e)); else if (rig.dist <= 0.13) dive.fling(vx, vy, innerHeight);
@@ -267,7 +270,7 @@ async function start() {
     const [x, y] = spot(rig.target), f = find.fetNear(x, y, 40); if (!f) return undefined;
     const v = f.g < die.volts.length ? die.volts[f.g] > 127 : f.g === 1, cut = !!inner.broken.get(f.inst)?.get(f.fet); return { p: f.p, on: !cut && v !== f.p, cut };
   }
-  const clockish = new Set<number>(); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clockish.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }
+  const clockish = clockTree(chip); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clockish.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }
   let touched = matchMedia('(prefers-reduced-motion: reduce)').matches;
   for (const t of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(t, () => { if (!touched) { touched = true; } }, { passive: true, capture: true });
   /** Until somebody picks it up, the console turns a little this way and that. */
@@ -285,20 +288,27 @@ async function start() {
   const fanout = new Uint16Array(chip.nets.length); for (const c of chip.cells) c.p?.forEach((n, i) => { if (n > 1 && chip.types[c.t].pins[i][1] === 'i' && !/diode/.test(chip.types[c.t].name)) fanout[n]++; });
   const drv = drivers(chip); let lit = -1;
   const light = (net: number) => { if (net === lit) return; if (lit >= 0) die.mark(lit, 0); lit = net; if (net >= 0) die.mark(net, 255); };
+  let probed = -1, wanted = -1, wantedAt = 0;
+  /** Clip the probe to a wire once the pointer has rested on it for a moment. */
+  function probe(net: number): void {
+    const now = performance.now(); if (net !== wanted) { wanted = net; wantedAt = now; }
+    if (wanted !== probed && now - wantedAt > (net < 0 ? 300 : 60)) { probed = net; send({ t: 'probe', net }); }
+  }
   /** Say what is under the pointer; if it is a wire, light it from end to end. */
   function hover() {
-    if (!pointer || touches.size || breaking && rig.dist < 3e-5 || rig.dist > 6e-4 || rig.dist < 1.5e-6 || !dive.onDie || document.elementFromPoint(pointer.clientX, pointer.clientY) !== canvas) { hud.label(undefined); light(-1); return; }
-    const h = rig.hit(...at(pointer), DIE.z + dive.dieFocus(rig.dist)); if (!h) { hud.label(undefined); light(-1); return; }
+    if (!pointer || touches.size > 1 || touches.size && pointer.pointerType === 'mouse' || breaking && rig.dist < 3e-5 || rig.dist > 6e-4 || rig.dist < 1.5e-6 || !dive.onDie || document.elementFromPoint(pointer.clientX, pointer.clientY) !== canvas) { hud.label(undefined); light(-1); probe(-1); return; }
+    const h = rig.hit(...at(pointer), DIE.z + dive.dieFocus(rig.dist)); if (!h) { hud.label(undefined); light(-1); probe(-1); return; }
     const [x, y] = spot(h), show = die.u.uShow.value as number[]; let high = 19; while (high > 9 && show[high] < 0.4) high--;
-    const net = rig.dist < 2.6e-4 ? find.wireAt(x, y, 9, high) : -1; light(net);
-    const px = pointer.clientX + 14, py = pointer.clientY + 16;
+    const net = rig.dist < 2.6e-4 ? find.wireAt(x, y, 9, high) : -1; light(net); probe(net);
+    const finger = pointer.pointerType === 'touch', px = pointer.clientX + (finger ? -90 : 14), py = pointer.clientY + (finger ? -110 : 16);
+    if (net >= 0 && clockish.has(net)) { hud.label('<i class="hot"></i><b>The clock</b>, up and down 245,760 times a second', px, py); return; }
     if (net >= 0) {
-      const d = drv[net], from = d ? chip.cells[d[0]] : undefined, src = from ? `${cellWords(chip.types[from.t].name).name.toLowerCase().replace(/^(nand|nor|and|or|not)\b/, (m) => m.toUpperCase())} in ${blockOf(chip, from.m)[0]}` : 'outside the chip', on = die.volts[net] > 127;
-      hud.label(`<i class="${on ? 'hot' : ''}"></i><b>${on ? 1 : 0}</b> from a ${src}, to ${fanout[net]} ${fanout[net] === 1 ? 'gate' : 'gates'}`.replace('from a outside', 'from outside'), px, py); return;
+      const d = drv[net], from = d ? chip.cells[d[0]] : undefined, src = from ? `${wordsFor(chip, from).name.toLowerCase().replace(/^(nand|nor|and|or|not)\b/, (m) => m.toUpperCase())} in ${blockOf(chip, from.m)[0]}` : 'outside the chip', on = die.volts[net] > 127;
+      hud.label(`<i class="${on ? 'hot' : ''}"></i><b>${on ? 1 : 0}</b> from a ${src}, to ${fanout[net]} ${fanout[net] === 1 ? 'gate' : 'gates'}`.replace('from a outside', 'from outside'), px, py, probed === net && last?.probe === net && !clockish.has(net) ? last.trace : undefined, last!.phase >= 0); return;
     }
     if (find.memoryAt(x, y) >= 0) { hud.label(undefined); return; }
     const i = find.cellsNear(x, y, rig.dist > 1e-4 ? 900 : 12).find((k) => find.chipCell(k)), c = i === undefined ? undefined : find.chipCell(i);
-    if (c) { const [block] = blockOf(chip, c.m); hud.label(rig.dist > 6e-5 ? `<b>${cap(block)}</b>` : `<b>${cellWords(chip.types[c.t].name).name}</b> in ${block}`, px, py); } else hud.label(undefined);
+    if (c) { const [block] = blockOf(chip, c.m); hud.label(rig.dist > 6e-5 ? `<b>${cap(block)}</b>` : `<b>${wordsFor(chip, c).name}</b> in ${block}`, px, py); } else hud.label(undefined);
   }
   requestAnimationFrame(loop);
 }

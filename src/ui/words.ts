@@ -1,4 +1,5 @@
-import type { Chip } from '../sim/chip.ts';
+import type { Cell, Chip } from '../sim/chip.ts';
+import { clockTree } from '../sim/gatesim.ts';
 
 /** Plain-language names for what is on the chip. */
 
@@ -18,7 +19,7 @@ export const BLOCKS: Record<string, [name: string, what: string]> = {
   u_keys: ['the button reader', 'which listens to the buttons'],
   u_ram: ['the memory controller', 'which decides who may use the memory next'],
   pads: ['the pad ring', 'the way in and out'],
-  top: ['the clock and wiring', 'which carry signals from block to block'],
+  top: ['the wiring between blocks', 'which takes the clock and everything else where it is needed'],
 };
 
 type Kind = [match: RegExp, name: string, rule: string];
@@ -50,6 +51,12 @@ const KINDS: Kind[] = [
 export function cellWords(type: string): { name: string; rule: string } {
   const t = type.replace(/^sky130_\w+?_sc_hd__/, ''), k = KINDS.find(([m]) => m.test(t));
   return k ? { name: k[1], rule: k[2] } : { name: 'Cell', rule: '' };
+}
+let clocks: Set<number> | undefined;
+/** The same for a cell in its place: the tools also use clock repeaters where no clock goes. */
+export function wordsFor(chip: Chip, c: Cell): { name: string; rule: string } {
+  const w = cellWords(chip.types[c.t].name); if (w.name !== 'Clock repeater') return w;
+  clocks ??= clockTree(chip); return c.p?.some((n) => clocks!.has(n)) ? w : cellWords('buf');
 }
 export function blockOf(chip: Chip, m: number): [string, string] { return BLOCKS[chip.modules[m]] ?? BLOCKS[chip.modules[m]?.split('.')[0]] ?? BLOCKS.top; }
 

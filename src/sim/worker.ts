@@ -20,7 +20,9 @@ export type ToSim =
   | { t: 'faults'; list: Fault[] }
   | { t: 'flip'; what: 'ram'; bit: number }
   | { t: 'rewind'; on: boolean }
-  | { t: 'sound'; on: boolean };
+  | { t: 'sound'; on: boolean }
+  /** clip a probe on a wire: its last ticks come with every frame, and the loudspeaker plays it; -1 lets go */
+  | { t: 'probe'; net: number };
 
 export interface SimFrame {
   t: 'frame';
@@ -43,6 +45,9 @@ export interface SimFrame {
   history: number;
   /** address of the instruction the processor is on, in bytes */
   pc: number;
+  /** the wire the probe is on, or -1, and what it did in its most recent ticks, newest last */
+  probe: number;
+  trace: Uint8Array;
 }
 export type FromSim = SimFrame | { t: 'ready' } | { t: 'sound'; samples: Float32Array } | { t: 'error'; message: string };
 
@@ -58,6 +63,19 @@ let changes: Change[] = [], next = 0, phase = 1, watch: number[] = [], shown: Ui
 
 // --- sound: two one-bit voices, averaged down to something a loudspeaker understands ---
 let sound = false, heard = 0, voices = 0, voiceN = 0, out = new Float32Array(4096), outN = 0, lastSample = 0;
+
+// --- the probe ---
+const TRACE = 8192, LOOK = 64, trace = new Uint8Array(TRACE); let probe = -1, traceN = 0, tracedTo = 0, caught: Uint8Array = new Uint8Array(0), faults: Fault[] = [], rest = 0, loud = 0;
+/** The working voltage of a wire is of no interest to the ear, only its changes. Quiet wires are turned up. */
+function listenTo(v: number): number { rest += (v - rest) * 0.002; const a = v - rest; loud = Math.max(Math.abs(a), loud * 0.9996); return a * Math.min(8, 0.3 / (loud + 0.01)); }
+
+/** The part of the trace worth looking at. At speed, wait for the wire to change and show what happened around that, as an oscilloscope does. */
+function look(): Uint8Array {
+  const from = Math.max(0, traceN - TRACE), cut = (end: number) => Uint8Array.from({ length: Math.min(LOOK, end - from) }, (_, i) => trace[(end - Math.min(LOOK, end - from) + i) % TRACE]);
+  if (hz < SLOW || !caught.length) return (caught = cut(traceN));
+  for (let i = traceN - LOOK / 2; i > Math.max(tracedTo, from + 1); i--) if (trace[i % TRACE] !== trace[(i - 1) % TRACE]) { caught = cut(i + LOOK / 2); break; }
+  tracedTo = Math.max(0, traceN - LOOK / 2); return caught;
+}
 
 // --- history ---
 interface Moment { mem: Uint8Array; px: Uint8Array; palette: Uint16Array; screen: number[]; cart: number[]; clocks: number; halted: boolean; }
@@ -80,9 +98,10 @@ function tick() {
   else cart.step(1, (p >> 13) & 1, 0);
   halted = (p >> 15 & 1) === 1;
   clocks++;
+  if (probe >= 0) { trace[traceN % TRACE] = sim.peek(probe); traceN++; }
   if (sound) {
-    voices += (p >> 10 & 1) + (p >> 11 & 1); voiceN++; heard += RATE / hz;
-    if (heard >= 1) { lastSample = voices / voiceN / 2; voices = voiceN = 0; while (heard >= 1) { heard--; if (outN < out.length) out[outN++] = lastSample; } }
+    voices += probe < 0 ? (p >> 10 & 1) + (p >> 11 & 1) : 2 * trace[(traceN - 1) % TRACE]; voiceN++; heard += RATE / hz;
+    if (heard >= 1) { lastSample = voices / voiceN / 2; if (probe >= 0) lastSample = listenTo(lastSample); voices = voiceN = 0; while (heard >= 1) { heard--; if (outN < out.length) out[outN++] = lastSample; } }
   }
 }
 
@@ -130,10 +149,10 @@ function fetchTick(patient: boolean) {
     const t0 = performance.now(), on = sound; sound = false;
     for (let found = false; !found;) {
       // Run ahead in batches; when something moves, go back to the start of the batch and stop just short.
-      const m = moment(); let j = 0;
+      const m = moment(), n0 = traceN; let j = 0;
       sim.settle(); let old = watch.map((w) => sim.nets[w]);
       for (; j < 64 && !found; j++) { tick(); sim.settle(); const now = watch.map((w) => sim.nets[w]); found = now.some((v, i) => v !== old[i]); old = now; }
-      if (found) { revive(m); for (let i = 0; i < j - 1; i++) tick(); }
+      if (found) { revive(m); traceN = n0; for (let i = 0; i < j - 1; i++) tick(); }
       skipped += found ? j - 1 : j;
       if (!found && performance.now() - t0 > 8) { sound = on; sim.settle(); shown.set(sim.nets); for (const c of sim.clockNets) shown[c] = 0; return false; }
     }
@@ -176,7 +195,7 @@ function frame() {
   else r = slow(dt);
   const ram = sim.ram.slice(), px = screen.px.slice(), palette = screen.palette.slice(), { level, busy } = r;
   let pc = 0; pcNets.forEach((n, i) => { if (n >= 0) pc |= sim.nets[n] << i; });
-  send({ t: 'frame', level, busy, ram, px, palette, clocks, hz: dt ? r.done / dt : 0, ready: sim.nets[readyNet] === 1, halted, phase: hz < SLOW ? phase : -1, skipped, history: rewinding ? past.length * EVERY : -1, pc },
+  send({ t: 'frame', level, busy, ram, px, palette, clocks, hz: dt ? r.done / dt : 0, ready: sim.nets[readyNet] === 1, halted, phase: hz < SLOW ? phase : -1, skipped, history: rewinding ? past.length * EVERY : -1, pc, probe, trace: probe < 0 ? caught : look() },
     [level.buffer, busy.buffer, ram.buffer, px.buffer, palette.buffer]);
   if (sound && outN) { const samples = out.slice(0, outN); outN = 0; send({ t: 'sound', samples }, [samples.buffer]); }
 }
@@ -198,7 +217,8 @@ async function handle(m: ToSim) {
     case 'pace': hz = m.hz; watch = m.watch; break;
     case 'step': single = 2; break;
     case 'keys': keys = m.bits; break;
-    case 'faults': rip.setFaults(m.list); await sim.rebuild(m.list); break;
+    case 'faults': faults = m.list; rip.setFaults(faults); await sim.rebuild(faults, probe); break;
+    case 'probe': await sim.rebuild(faults, m.net); probe = m.net; traceN = tracedTo = 0; caught = new Uint8Array(0); rest = loud = 0; break;
     case 'flip': sim.ram[m.bit >> 3] ^= 1 << (m.bit & 7); break;
     case 'rewind': rewinding = m.on; break;
     case 'sound': sound = m.on; outN = 0; break;

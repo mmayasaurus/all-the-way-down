@@ -1,0 +1,278 @@
+{
+    "MAX_CAPACITANCE_CONSTRAINT": 0.2,
+    "PAD_ROTATION_CORNER": "R180",
+    "PAD_BONDPAD_NAME": null,
+    "PLACE_SITE": "unithd",
+    "PAD_SITE_NAME": "IOSITE",
+    "DEFAULT_CORNER": "nom_tt_025C_1v80",
+    "MAX_FANOUT_CONSTRAINT": 10,
+    "KLAYOUT_DRC_RUNSET": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.tech/klayout/drc/sky130A_mr.drc",
+    "EXTRA_VERILOG_MODELS": null,
+    "DESIGN_NAME": "turtle_chip",
+    "PAD_BONDPAD_HEIGHT": null,
+    "PAD_LIBS": {
+        "*_tt_025C_1v80": [
+            "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_io/lib/sky130_ef_io__gpiov2_pad_wrapped_tt_tt_025C_1v80_3v30.lib",
+            "/hw/pads/pads_supply.lib"
+        ],
+        "*_ss_100C_1v60": [
+            "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_io/lib/sky130_ef_io__gpiov2_pad_wrapped_ss_ss_100C_1v60_3v00.lib",
+            "/hw/pads/pads_supply.lib"
+        ],
+        "*_ff_n40C_1v95": [
+            "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_io/lib/sky130_ef_io__gpiov2_pad_wrapped_ff_ff_n40C_1v95_5v50.lib",
+            "/hw/pads/pads_supply.lib"
+        ]
+    },
+    "SYNTH_EXCLUDED_CELL_FILE": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.tech/librelane/sky130_fd_sc_hd/synth_excluded.cells",
+    "EXTRA_EXCLUDED_CELLS": null,
+    "STD_CELL_LIBRARY": "sky130_fd_sc_hd",
+    "PAD_BONDPAD_WIDTH": null,
+    "FALLBACK_SDC": "/nix/store/nm5xp3zdgz01fd84grzfasb28mhpfvas-python3-3.14.10-env/lib/python3.14/site-packages/librelane/scripts/base.sdc",
+    "DESIGN_DIR": "/hw/chip",
+    "PDK": "sky130A",
+    "PAD_GDS": [
+        "/hw/pads/gen/pads.gds"
+    ],
+    "CELL_PAD_EXCLUDE": [
+        "sky130_fd_sc_hd__tap*",
+        "sky130_fd_sc_hd__decap*",
+        "sky130_fd_sc_hd__fill*"
+    ],
+    "ENDCAP_CELL": "sky130_fd_sc_hd__decap_3",
+    "MACROS": {
+        "sky130_sram_2kbyte_1rw1r_32x512_8": {
+            "gds": [
+                "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_sram_macros/gds/sky130_sram_2kbyte_1rw1r_32x512_8.gds"
+            ],
+            "lef": [
+                "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_sram_macros/lef/sky130_sram_2kbyte_1rw1r_32x512_8.lef"
+            ],
+            "instances": {
+                "u.u_ram.bank0": {
+                    "location": [
+                        318.08,
+                        331.84
+                    ],
+                    "orientation": "N",
+                    "array": null
+                },
+                "u.u_ram.bank1": {
+                    "location": [
+                        1074.98,
+                        331.84
+                    ],
+                    "orientation": "N",
+                    "array": null
+                },
+                "u.u_ram.bank2": {
+                    "location": [
+                        318.08,
+                        955.3
+                    ],
+                    "orientation": "N",
+                    "array": null
+                },
+                "u.u_ram.bank3": {
+                    "location": [
+                        1074.98,
+                        955.3
+                    ],
+                    "orientation": "N",
+                    "array": null
+                }
+            },
+            "vh": [
+                "/hw/rtl/blackbox/sky130_sram_2kbyte_1rw1r_32x512_8.v"
+            ],
+            "nl": [],
+            "pnl": [],
+            "spef": {},
+            "lib": {
+                "*": [
+                    "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_sram_macros/lib/sky130_sram_2kbyte_1rw1r_32x512_8_TT_1p8V_25C.lib"
+                ]
+            },
+            "spice": [
+                "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_sram_macros/spice/sky130_sram_2kbyte_1rw1r_32x512_8.spice"
+            ],
+            "sdf": {},
+            "json_h": null
+        }
+    },
+    "DIODE_CELL": "sky130_fd_sc_hd__diode_2/DIODE",
+    "RT_MAX_LAYER": "met5",
+    "CELL_GDS": [
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"
+    ],
+    "IO_DELAY_CONSTRAINT": 20.0,
+    "CLOCK_PERIOD": 80.0,
+    "CLOCK_NET": null,
+    "VDD_PIN": "VPWR",
+    "SYNTH_CLK_DRIVING_CELL": "sky130_fd_sc_hd__clkinv_2/Y",
+    "PAD_CORNER": [
+        "sky130_ef_io__corner_pad"
+    ],
+    "PAD_FAKE_SITES": {
+        "IOSITE": [
+            1.0,
+            200.0
+        ],
+        "IOCORNER": [
+            200.0,
+            204.0
+        ]
+    },
+    "EXTRA_LEFS": null,
+    "WELLTAP_CELL": "sky130_fd_sc_hd__tapvpwrvgnd_1",
+    "FILL_CELLS": [
+        "sky130_fd_sc_hd__fill*"
+    ],
+    "CELL_SPICE_MODELS": [
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__fill_4.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__decap_60_12.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__fill_2.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__decap_40_12.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__decap_20_12.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__decap_80_12.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__fill_8.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__fill_12.spice",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/spice/sky130_ef_sc_hd__decap_12.spice"
+    ],
+    "CELL_CDLS": [
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/cdl/sky130_fd_sc_hd.cdl"
+    ],
+    "RT_MIN_LAYER": "met1",
+    "KLAYOUT_DRC_THREADS": null,
+    "DECAP_CELLS": [
+        "sky130_fd_sc_hd__decap*"
+    ],
+    "TIME_DERATING_CONSTRAINT": 5.0,
+    "PNR_EXCLUDED_CELL_FILE": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.tech/librelane/sky130_fd_sc_hd/pnr_excluded.cells",
+    "PAD_FILLERS": [
+        "sky130_ef_io__com_bus_slice_20um",
+        "sky130_ef_io__com_bus_slice_10um",
+        "sky130_ef_io__com_bus_slice_5um",
+        "sky130_ef_io__com_bus_slice_1um"
+    ],
+    "VDD_NETS": [
+        "vccd1"
+    ],
+    "CLOCK_PORT": "clk_pad",
+    "SYNTH_DRIVING_CELL": "sky130_fd_sc_hd__inv_2/Y",
+    "PAD_EDGE_SPACING": 0.0,
+    "SYNTH_TIEHI_CELL": "sky130_fd_sc_hd__conb_1/HI",
+    "PAD_ROTATION_HORIZONTAL": "R180",
+    "MAX_TRANSITION_CONSTRAINT": 0.75,
+    "DEFAULT_MAX_TRAN": null,
+    "SYNTH_TIELO_CELL": "sky130_fd_sc_hd__conb_1/LO",
+    "CELL_LIBS": {
+        "*_tt_025C_1v80": [
+            "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__tt_025C_1v80.lib"
+        ],
+        "*_ff_n40C_1v95": [
+            "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ff_n40C_1v95.lib"
+        ],
+        "*_ss_100C_1v60": [
+            "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__ss_100C_1v60.lib"
+        ]
+    },
+    "EXTRA_GDS": null,
+    "KLAYOUT_TECH": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.tech/klayout/tech/sky130A.lyt",
+    "CLOCK_TRANSITION_CONSTRAINT": 0.15,
+    "PAD_CELL_LIBRARY": "sky130_ef_io",
+    "GND_NETS": [
+        "vssd1"
+    ],
+    "KLAYOUT_DRC_DEFINES": {
+        "beol": "1",
+        "feol": "1",
+        "floating_metal": "0",
+        "seal": "1",
+        "offgrid": "1"
+    },
+    "PAD_CDLS": [
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_io/cdl/sky130_ef_io.cdl"
+    ],
+    "GND_PIN": "VGND",
+    "DIE_AREA": [
+        0.0,
+        0.0,
+        2070.0,
+        1705.0
+    ],
+    "CLOCK_UNCERTAINTY_CONSTRAINT": 0.25,
+    "SCL_POWER_PINS": [
+        "VPWR",
+        "VPB"
+    ],
+    "EXTRA_LIBS": null,
+    "PAD_VERILOG_MODELS": [
+        "/hw/pads/gen/pads_bb.v"
+    ],
+    "CELL_LEFS": [
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_ef_sc_hd.lef",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/lef/sky130_fd_sc_hd.lef"
+    ],
+    "PAD_SPICE_MODELS": null,
+    "KLAYOUT_PROPERTIES": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.tech/klayout/tech/sky130A.lyp",
+    "CELL_BB_VERILOG_MODELS": [
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd__blackbox.v",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd__blackbox_pp.v"
+    ],
+    "CELL_VERILOG_MODELS": [
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/verilog/sky130_fd_sc_hd.v"
+    ],
+    "STA_CORNERS": [
+        "nom_tt_025C_1v80",
+        "nom_ss_100C_1v60",
+        "nom_ff_n40C_1v95",
+        "min_tt_025C_1v80",
+        "min_ss_100C_1v60",
+        "min_ff_n40C_1v95",
+        "max_tt_025C_1v80",
+        "max_ss_100C_1v60",
+        "max_ff_n40C_1v95"
+    ],
+    "PAD_PLACE_IO_TERMINALS": [
+        "sky130_ef_io__gpiov2_pad_wrapped/PAD",
+        "sky130_ef_io__vccd_lvc_clamped_pad/VCCD_PAD",
+        "sky130_ef_io__vssd_lvc_clamped_pad/VSSD_PAD",
+        "sky130_ef_io__vddio_hvc_clamped_pad/VDDIO_PAD",
+        "sky130_ef_io__vssio_hvc_clamped_pad/VSSIO_PAD",
+        "sky130_ef_io__vdda_hvc_clamped_pad/VDDA_PAD",
+        "sky130_ef_io__vssa_hvc_clamped_pad/VSSA_PAD"
+    ],
+    "PAD_CORNER_SITE_NAME": "IOCORNER",
+    "EXTRA_CDLS": null,
+    "EXTRA_SPICE_MODELS": null,
+    "SCL_GROUND_PINS": [
+        "VGND",
+        "VNB"
+    ],
+    "KLAYOUT_DEF_LAYER_MAP": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.tech/klayout/tech/sky130A.map",
+    "TRISTATE_CELLS": [
+        "sky130_fd_sc_hd__ebuf*",
+        "sky130_fd_sc_hd__einv*"
+    ],
+    "PAD_BONDPAD_OFFSETS": null,
+    "TECH_LEFS": {
+        "nom_*": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__nom.tlef",
+        "min_*": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__min.tlef",
+        "max_*": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_sc_hd/techlef/sky130_fd_sc_hd__max.tlef"
+    },
+    "PRIMARY_GDSII_STREAMOUT_TOOL": "klayout",
+    "SYNTH_BUFFER_CELL": "sky130_fd_sc_hd__buf_2/A/X",
+    "OUTPUT_CAP_LOAD": 33.442,
+    "PDK_ROOT": "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53",
+    "PAD_ROTATION_VERTICAL": "R180",
+    "PAD_LEFS": [
+        "/hw/pads/gen/sky130_ef_io.lef",
+        "/hw/pdk/ciel/sky130/versions/18519922fbe66f4bb44388c662ab9bb1daa19f53/sky130A/libs.ref/sky130_fd_io/lef/sky130_fd_io.lef"
+    ],
+    "meta": {
+        "librelane_version": "3.1.0",
+        "step": "KLayout.DRC"
+    }
+}
