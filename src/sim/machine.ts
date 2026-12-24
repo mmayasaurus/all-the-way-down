@@ -50,5 +50,8 @@ export class Machine {
   save(): Moment { return { mem: this.sim.save(), px: this.screen.px.slice(), palette: this.screen.palette.slice(), screen: this.screen.save(), cart: this.cart.save(), clocks: this.clocks, halted: this.halted }; }
   load(m: Moment): void { this.sim.restore(m.mem); this.screen.px.set(m.px); this.screen.palette.set(m.palette); this.screen.restore(m.screen); this.cart.restore(m.cart); this.clocks = m.clocks; this.halted = m.halted; this.drawn = this.screen.drawn; this.still = 0; this.finishedAt = -1e9; }
   /** Become an exact copy of another console. */
-  copy(from: Machine): void { this.cart = new Cartridge(from.cart.data); this.load(from.save()); }
+  copy(from: Machine): void {
+    this.cart = new Cartridge(from.cart.data); this.load(from.save());
+    this.finished.set(from.finished); this.finishedAt = from.finishedAt; this.still = from.still;
+  }
 }

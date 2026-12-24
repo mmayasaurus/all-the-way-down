@@ -10,7 +10,8 @@ import { blockOf, withArticle, wordsFor } from './words.ts';
 
 /** The panel for breaking things, and the marks left behind. */
 
-interface Wound { inst: number; fet: number; el: HTMLElement; x: number; y: number; }
+interface Wound { inst: number; fet: number; el: HTMLElement; x: number; y: number; /** how long the game ran before this cut, if that matters */ wait?: number; }
+const INVITATION = '<h3>Break something</h3><p>Go down to the transistors and tap one to cut it. Or let me choose. The strangest ones I have found are in the museum.</p>';
 export interface BreakHooks {
   send(m: ToSim): void;
   /** fly to a spot on the chip, in layout units */
@@ -19,8 +20,10 @@ export interface BreakHooks {
   project(x: number, y: number): { x: number; y: number } | undefined;
   /** put a cartridge in, let it run for a moment, and then break it */
   stage(e: Exhibit): void;
-  /** the address of this very spot and this very damage */
-  link(): string;
+  /** whatever was about to be cut, leave it be */
+  cancel(): void;
+  /** the address of this very spot, this very game and this very damage */
+  link(): Promise<string>;
   transistors: number;
 }
 const el = (tag: string, cls: string, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
@@ -34,6 +37,7 @@ export class Breaker {
   private readonly seeBtn: HTMLButtonElement;
   private readonly lightBtn: HTMLButtonElement;
   private readonly linkBtn: HTMLButtonElement;
+  private readonly museumBtn: HTMLButtonElement;
   private readonly museum = new Museum((e) => { this.browse(false); this.hooks.stage(e); this.story.innerHTML = `<h3>${e.title}</h3><p>All is well so far. Watch.</p>`; }, () => this.browse(false));
   private readonly toll = el('p', 'toll tally');
   /** light up everything that is not as it would be in a healthy chip */
@@ -58,20 +62,26 @@ export class Breaker {
     this.lightBtn = btn('Light up the damage', () => { this.lit = !this.lit; this.refresh(); });
     this.linkBtn = btn('Copy link', () => {
       const back = (t: string) => { this.linkBtn.textContent = t; setTimeout(() => { this.linkBtn.textContent = 'Copy link'; }, 1800); };
-      navigator.clipboard.writeText(hooks.link()).then(() => back('Copied'), () => back('It is in the address bar'));
+      hooks.link().then((l) => navigator.clipboard.writeText(l)).then(() => back('Copied'), () => back('It is in the address bar'));
     });
-    row.append(btn('Cut one for me', () => this.surprise()), btn('Museum', () => this.browse(true)), this.lightBtn, this.seeBtn, this.linkBtn, this.mendBtn, btn('Cosmic ray', () => this.ray()));
+    this.museumBtn = btn('Museum', () => this.browse(true));
+    row.append(btn('Cut one for me', () => this.surprise()), this.museumBtn, this.lightBtn, this.seeBtn, this.linkBtn, this.mendBtn, btn('Cosmic ray', () => this.ray()));
     this.toll.hidden = true; this.panel.append(this.story, this.toll, row, this.museum.root); this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Break'); parent.append(this.marks, this.panel); this.refresh();
-    this.story.innerHTML = '<h3>Break something</h3><p>Go down to the transistors and tap one to cut it. Or let me choose. The strangest ones I have found are in the museum.</p>';
+    this.hush();
   }
-  private browse(on: boolean): void { this.panel.classList.toggle('browsing', on); this.museum.show(on); }
+  private browse(on: boolean): void {
+    const inside = this.museum.root.contains(document.activeElement); this.panel.classList.toggle('browsing', on); this.museum.show(on);
+    if (!on && inside) this.museumBtn.focus({ preventScroll: true });
+  }
+  /** Nothing to tell just now. */
+  hush(): void { this.story.innerHTML = INVITATION; }
 
   private refresh(): void {
     this.seeBtn.hidden = !this.wounds.length; this.mendBtn.hidden = this.linkBtn.hidden = !this.wounds.length; this.lightBtn.hidden = !this.healthy;
     this.lightBtn.textContent = this.lit ? 'Normal light' : 'Light up the damage'; this.lightBtn.setAttribute('aria-pressed', String(this.lit));
   }
   /** From the first injury on, a second console stays healthy, to compare with. */
-  private compare(): void { if (!this.healthy) { this.healthy = true; this.hooks.send({ t: 'whatif', alone: 0, healthy: true }); } }
+  private compare(): void { if (!this.healthy) { this.healthy = true; this.seen = false; this.hooks.send({ t: 'whatif', alone: 0, healthy: true }); } }
   private apply(): void {
     if (this.wounds.length) this.compare(); else { this.healthy = this.lit = false; }
     this.hooks.send({ t: 'faults', list: this.inner.faults() }); this.refresh();
@@ -86,6 +96,8 @@ export class Breaker {
     this.calm = this.wounds.length || other.odd.some((v) => v) || other.ram.some((v) => v) ? 0 : this.calm + 1; if (this.calm > 40) { this.calm = 0; this.hooks.send({ t: 'whatif', alone: 0 }); }
     const text = apart(other).replace(/^Nothing/, 'So far, nothing').replace(/ differs?$/, '$& from a healthy console'); if (this.toll.innerHTML !== text) this.toll.innerHTML = text;
   }
+  /** the cuts are being kept safe, and the chip is in one piece */
+  private resting = false;
   private seen = false; private told = 0; private calm = 0;
 
   /** Cut a transistor, or join it up again if it is already cut. */
@@ -94,7 +106,7 @@ export class Breaker {
     if (old >= 0) { this.wounds[old].el.remove(); this.wounds.splice(old, 1); this.inner.break(f.inst, f.fet, 'ok'); this.apply(); this.story.innerHTML = '<h3>Mended</h3><p>As good as new.</p>'; return; }
     this.inner.break(f.inst, f.fet, 'cut');
     const e = el('div', 'wound', CROSS); this.marks.append(e);
-    this.wounds.push({ inst: f.inst, fet: f.fet, el: e, x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2 }); this.apply(); this.tell(f, exhibit);
+    this.wounds.push({ inst: f.inst, fet: f.fet, el: e, x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2, ...(exhibit && { wait: exhibit.wait }) }); this.apply(); this.tell(f, exhibit);
   }
   private tell(f: FetSpot, exhibit?: Exhibit): void {
     const c = this.find.chipCell(f.inst); if (!c) return;
@@ -121,18 +133,28 @@ export class Breaker {
   }
   /** Lend the chip to somebody who needs it in one piece, and take it back as it was. */
   rest(on: boolean): void {
-    if (!this.wounds.length) { if (on) { this.healthy = this.lit = false; this.refresh(); } return; }
+    if (!on && !this.resting) return;
+    this.resting = on && this.wounds.length > 0; this.healthy = this.lit = this.seen = false; if (!this.wounds.length) { this.refresh(); return; }
     for (const w of this.wounds) this.inner.break(w.inst, w.fet, on ? 'ok' : 'cut');
-    this.marks.hidden = on; this.healthy = this.lit = false;
+    this.marks.hidden = on;
     if (on) this.hooks.send({ t: 'faults', list: [] }); else this.apply();
   }
+  /** Seconds a game should run on a healthy chip before these cuts are made. */
+  get patience(): number { return Math.max(2.2, ...this.wounds.map((w) => w.wait ?? 0)); }
+  /** Mend everything but these. */
+  keep(cuts: [number, number][]): void {
+    const go = this.wounds.filter((w) => !cuts.some((c) => c[0] === w.inst && c[1] === w.fet)); this.hooks.cancel(); if (!go.length) return;
+    for (const w of go) { w.el.remove(); this.inner.break(w.inst, w.fet, 'ok'); this.wounds.splice(this.wounds.indexOf(w), 1); }
+    if (!this.wounds.length) { this.resting = false; this.marks.hidden = false; } if (this.resting) this.rest(false); else this.apply(); if (!this.wounds.length) this.hush();
+  }
   mend(): void {
-    for (const w of this.wounds) { w.el.remove(); this.inner.break(w.inst, w.fet, 'ok'); }
-    this.wounds.length = 0; this.apply(); this.story.innerHTML = '<h3>All mended</h3><p>If the game is still confused, start it again from Games. The chip is fine now, but its memory may not be.</p>';
+    this.hooks.cancel(); for (const w of this.wounds) { w.el.remove(); this.inner.break(w.inst, w.fet, 'ok'); }
+    this.wounds.length = 0; this.resting = false; this.marks.hidden = false; this.apply(); this.story.innerHTML = '<h3>All mended</h3><p>If the game is still confused, start it again from Games. The chip is fine now, but its memory may not be.</p>';
   }
   show(on: boolean): void { this.panel.hidden = !on; if (!on) this.browse(false); }
   /** What has been cut, and a way to cut it again. */
   get list(): [number, number][] { return this.wounds.map((w) => [w.inst, w.fet]); }
+  has(c: [number, number]): boolean { return this.wounds.some((w) => w.inst === c[0] && w.fet === c[1]); }
   cut(inst: number, fet: number, exhibit?: Exhibit): void { const f = this.logic.includes(inst) ? this.find.fets(inst)[fet] : undefined; if (f && !this.wounds.some((w) => w.inst === inst && w.fet === fet)) this.toggle(f, exhibit); }
   update(): void {
     for (const w of this.wounds) { const p = this.hooks.project(w.x, w.y); w.el.style.display = p ? '' : 'none'; if (p) w.el.style.transform = `translate(${p.x}px, ${p.y}px)`; }

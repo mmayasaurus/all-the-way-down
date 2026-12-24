@@ -22,7 +22,7 @@ const through = async (data: Uint8Array<ArrayBuffer>, s: CompressionStream | Dec
 /** Programs travel inside the link itself; nothing is stored anywhere. */
 export async function toLink(source: string): Promise<string> { return `#code=${b64(await through(new TextEncoder().encode(source), new CompressionStream('deflate-raw')))}`; }
 export async function fromLink(hash: string): Promise<string | undefined> {
-  const m = /^#code=([\w-]+)$/.exec(hash); if (!m || m[1].length > 60000) return undefined;
+  const m = /^#code=([\w-]+)(?:&|$)/.exec(hash); if (!m || m[1].length > 60000) return undefined;
   try { const s = new TextDecoder().decode(await through(unb64(m[1]), new DecompressionStream('deflate-raw'))); return s.length > 200_000 ? undefined : s; } catch { return undefined; }
 }
 /** The first comment names the program. */

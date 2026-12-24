@@ -66,3 +66,8 @@ test.each([['void main() { x = 1; }', 1], ['void main() {\n  int a = ;\n}', 2], 
   let caught: unknown; try { compile(source); } catch (e) { caught = e; }
   expect(caught).toBeInstanceOf(CompileError); if (line) expect((caught as CompileError).line).toBe(line);
 });
+
+test.each(['unsigned x;', 'long x;', 'float x;', 'struct p { int x; };', 'enum { A1 };', 'typedef int num;', 'static int x;', '#define N 4'])('what this small C leaves out is explained: %s', (line) => {
+  let caught: unknown; try { compile(`${line}\nvoid main() { }`); } catch (e) { caught = e; }
+  expect(caught).toBeInstanceOf(CompileError); expect((caught as CompileError).line).toBe(1); expect((caught as CompileError).message).toMatch(/there is no .* here: \w+/);
+});

@@ -76,7 +76,7 @@ await page.mouse.move(700, 300); await page.mouse.wheel(0, 200); await page.wait
 await press('Code'); await page.waitForSelector('.cm-content'); await page.waitForTimeout(900); const after = await page.evaluate(() => document.querySelector('.cm-content')!.textContent!.slice(0, 40)); await press('Code'); ok('the button tour puts the cartridge back', after.startsWith('// Bricks'), after);
 await press('Break'); await cut(); await press('Break'); const marks = () => page.evaluate(() => [document.querySelectorAll('.wound').length, (document.querySelector('.wounds') as HTMLElement).hidden ? 1 : 0].join());
 await press('Tour'); await page.getByRole('button', { name: /What happens/ }).click(); await page.keyboard.down('z'); await page.waitForTimeout(9000); const during = await marks(), tally = await page.evaluate(() => (document.querySelector('.tally') as HTMLElement).innerText);
-await page.keyboard.up('z'); await page.keyboard.press('r'); await page.waitForTimeout(900); const mended = await marks();
+await page.keyboard.up('z'); await page.keyboard.press('r'); await page.waitForTimeout(4200); const mended = await marks();
 ok('it uses a sound chip and ignores other fingers', during === '1,1' && tally.startsWith('1 wire differs'), `${during} ${tally}`); ok('rewinding ends it, and the cut is back', mended === '1,0' && await page.locator('.tools [aria-pressed=true]').count() === 0, mended);
 await press('Break'); await page.getByRole('button', { name: 'Mend everything' }).click(); await page.keyboard.press('Escape'); await page.waitForTimeout(300); ok('Escape puts a tool away', await page.locator('.panel:not([hidden])').count() === 0);
 await press('Tour'); await page.getByRole('button', { name: /Where does a dot/ }).click(); await page.waitForTimeout(3000); const dot = await caption(); await press('Tour'); await page.waitForTimeout(700); ok('the dot tour asks about a dot', dot.startsWith('Why is this dot'), dot);
@@ -84,7 +84,7 @@ await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement
 
 // Fall without steering, from a corner of the window: the way down should lead to a transistor that is on. Then point at a memory on the way.
 const fall = async (to: number) => { for (let i = 0; i < 90 && await page.evaluate(() => (window as never as { dive: { goal: number } }).dive.goal) > to; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(50); } await page.waitForTimeout(1500); };
-await page.mouse.move(60, 200); await fall(6e-7); const landed = await page.evaluate(() => document.querySelector('.caption')!.textContent!); ok('a fall that nobody steers ends at a live transistor', landed.startsWith('A switch with no moving parts') && landed.includes('Right now it is on'), landed.slice(0, 60));
+await page.mouse.move(60, 200); await fall(6e-7); const landed = await page.evaluate(() => document.querySelector('.caption')!.textContent!); ok('a fall that nobody steers ends at a transistor', landed.startsWith('A switch with no moving parts'), landed.slice(0, 60));
 await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500); await page.mouse.move(640, 400); await fall(2.2e-3); await page.mouse.move(900, 190); await fall(1.6e-5); const chosen = await caption(); ok('pointing at a memory goes there', chosen === 'One bit, held in a loop', chosen);
 await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500);
 

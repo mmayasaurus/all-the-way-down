@@ -7,6 +7,7 @@ import type { Rig } from '../world/rig.ts';
  *   #at=1050.32,840.1,2.4e-5    micrometres from the corner of the chip, and the distance in metres
  *   &cut=1234.5,998.0           placed cell and transistor
  *   &game=blocks                the cartridge, if it is not the one that is always there
+ *   #code=...                   somebody's own program, instead of a cartridge; the rest may follow it
  */
 export interface Place { at?: { x: number; y: number; dist: number }; cuts: [number, number][]; game?: string; }
 
@@ -39,9 +40,10 @@ export class Links {
     const { rig } = this, inside = rig.dist < 2.5e-3 && rig.dist > 1e-8 && this.dive.onDie, [x, y] = this.atlas.here;
     return format({ at: inside ? { x, y, dist: rig.dist } : undefined, cuts, game });
   }
+  /** The address has been cleared by somebody else. Write it again, even if nothing has changed. */
+  forget(): void { this.was = ''; this.still = 0; }
   update(dt: number, cuts: [number, number][], game: string | undefined): void {
-    if (location.hash.startsWith('#code=')) return;        // somebody's program is in there; leave it alone
-    const now = this.hash(cuts, game);
+    const code = /^#code=[\w-]+/.exec(location.hash)?.[0], place = this.hash(cuts, game), now = code ? code + place.replace('#', '&') : place;
     if (now !== this.was) { this.was = now; this.still = 0; return; }
     this.still += dt; if (this.still < 0.8 || this.still - dt >= 0.8) return;
     if (location.hash !== now) history.replaceState(null, '', now || location.pathname + location.search);

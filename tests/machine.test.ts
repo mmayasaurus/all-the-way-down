@@ -26,3 +26,11 @@ it('never shows a turtle that is half rubbed out', async () => {
   for (let f = 0; f < 200; f++) { for (let i = 0; i < 3701; i++) m.tick(); const n = green(m.picture); expect(n === 0 || n === 72, `${n} green dots`).toBe(true); if (green(m.screen.px) !== n) live++; }
   expect(live).toBeGreaterThan(10);      // or the test would prove nothing
 }, 30000);
+
+it('a copy shows the same picture, whenever it is made', async () => {
+  let seed = 7; const one = new Machine(await GateSim.create(chip)), two = new Machine(await GateSim.create(chip));
+  one.boot(program, () => (seed = Math.imul(seed, 1664525) + 1013904223 | 0)); for (let i = 0; i < 400000; i++) one.tick();
+  let unfinished = 0;
+  for (let k = 0; k < 60; k++) { for (let i = 0; i < 1777; i++) one.tick(); two.copy(one); expect(two.picture).toEqual(one.picture); if (one.picture.some((v, i) => v !== one.screen.px[i])) unfinished++; for (let i = 0; i < 300; i++) { one.tick(); two.tick(); } expect(two.picture).toEqual(one.picture); }
+  expect(unfinished).toBeGreaterThan(3);      // or the test would prove nothing
+}, 30000);

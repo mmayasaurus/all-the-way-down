@@ -2,6 +2,12 @@ import { CHAR, CompileError, type Ex, type Fn, type Global, INT, type Pos, type 
 
 interface Tok extends Pos { k: 'num' | 'str' | 'id' | 'op' | 'eof'; v: string; n: number; }
 
+const whole = 'numbers are whole, from \u22122147483648 to 2147483647';
+/** Words of C that this small one does without, and what to do instead. */
+const MISSING: Record<string, string | undefined> = Object.assign(Object.create(null) as Record<string, string>, {
+  unsigned: 'int will do', signed: 'int will do', long: 'int will do', float: whole, double: whole, struct: 'use an array for each part', union: 'use an array',
+  enum: 'write const int LEFT = 0, RIGHT = 1;', typedef: 'write the type itself', static: 'put it outside the function', goto: 'use while and break',
+});
 const OPS = ['<<=', '>>=', '==', '!=', '<=', '>=', '&&', '||', '<<', '>>', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=',
   '+', '-', '*', '/', '%', '&', '|', '^', '~', '!', '<', '>', '=', '?', ':', ';', ',', '(', ')', '[', ']', '{', '}'];
 const ESC: Record<string, string> = { n: '\n', t: '\t', '0': '\0', '\\': '\\', "'": "'", '"': '"' };
@@ -27,7 +33,7 @@ function lex(src: string, line0: number): Tok[] {
       toks.push({ ...pos, k: 'num', v: m[0], n: Number(m[0].replace(/_/g, '')) | 0 }); i += m[0].length; continue;
     }
     if (/[A-Za-z_]/.test(c)) {
-      const m = /^\w+/.exec(src.slice(i, i + 200))!;
+      const m = /^\w+/.exec(src.slice(i, i + 200))!, without = MISSING[m[0]]; if (without) throw new CompileError(`there is no ${m[0]} here: ${without}`, pos);
       toks.push({ ...pos, k: 'id', v: m[0], n: 0 }); i += m[0].length; continue;
     }
     if (c === '"' || c === "'") {
@@ -40,6 +46,7 @@ function lex(src: string, line0: number): Tok[] {
       toks.push(c === '"' ? { ...pos, k: 'str', v: s, n: 0 } : { ...pos, k: 'num', v: s, n: s.charCodeAt(0) || 0 }); continue;
     }
     const op = OPS.find((o) => src.startsWith(o, i));
+    if (c === '#') throw new CompileError('there is no # here: for a constant, write const int SIZE = 8;', pos);
     if (!op) throw new CompileError(`unexpected character "${c}"`, pos);
     toks.push({ ...pos, k: 'op', v: op, n: 0 }); i += op.length;
   }
