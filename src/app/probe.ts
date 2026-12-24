@@ -124,8 +124,16 @@ export class Probe {
       from = d && chip.cells[d[0]],
       high = die.volts[net] > 127,
       n = this.feeds[net];
+    // Wires that end at a memory block feed no gate at all, and neither does a 0 or a 1 that never changes.
+    const to = n
+      ? `${n} ${n === 1 ? 'gate' : 'gates'}`
+      : from && /conb/.test(chip.types[from.t].name)
+        ? 'no gate'
+        : from
+          ? 'the memory'
+          : 'nothing in here';
     const source = from ? `from ${withArticle(wordsFor(chip, from).name)} in ${blockOf(chip, from.m)[0]}` : 'from outside the chip';
-    return `<i class="${high ? 'hot' : ''}"></i><b>${high ? 1 : 0}</b>${this.p.wrong(net) ? `, and it should be <b>${high ? 0 : 1}</b>. It comes` : ''} ${source}, to ${n} ${n === 1 ? 'gate' : 'gates'}`;
+    return `<i class="${high ? 'hot' : ''}"></i><b>${high ? 1 : 0}</b>${this.p.wrong(net) ? `, and it should be <b>${high ? 0 : 1}</b>. It comes` : ''} ${source}, to ${to}`;
   }
   private gate(x: number, y: number): string | undefined {
     const { find, rig, chip } = this.p;
