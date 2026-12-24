@@ -45,6 +45,10 @@ well break.
 
 *One cut transistor each. The bottom half should be twelve copies of the same picture.*
 
+![A glowing trail of wires across the chip, with a panel that says: The first mistake. Time stands still. 62 wires are wrong, and they are lit](docs/fix.jpg)
+
+*Console no. 12 in the repair shop, at its first mistake. All 62 of these wires are wrong because of one transistor. [Which one?](https://mmayasaurus.github.io/all-the-way-down/#fix=12)*
+
 ## What is real, and what is not
 
 | Real | Made up |

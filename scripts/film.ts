@@ -54,7 +54,7 @@ await page.evaluate(({ scene, SPEED, LINES, plain }) => {
     const steps: Step[] = [
       { say: () => `“${document.querySelector('.repair h3')!.textContent!.replace(/[“”]/g, '')}”`, wait: 3.6 }, { say: 'One of its 765,382 transistors is cut.', wait: 3 },
       { say: 'Stop time at the first mistake.', go: () => press('stop'), until: () => repair.state === 'stopped', wait: 2.6 }, { say: () => count(repair.lands.length), go: () => { way = trail(); }, wait: 2.2 },
-      { say: 'Follow them back, gate by gate.', go: () => { steps.splice(at + 1, 0, ...way.slice(1, -1).map((i) => ({ go: () => look(i), wait: 1.7 }))); look(way[0]); }, wait: 2.5 },
+      { say: 'Follow them back, gate by gate.', go: () => { steps.splice(at + 1, 0, ...way.slice(1, -1).map((i) => ({ go: () => look(i), wait: Math.max(0.85, Math.min(1.7, 10 / way.length)) }))); look(way[0]); }, wait: 2.5 },
       { say: 'What goes in is right. What comes out is wrong.', go: () => look(way[way.length - 1]), wait: 3.8 }, { say: 'Found it.', go: () => repair.pick(way[way.length - 1], g.sim()), wait: 4 }, { say: 'Mended.', go: () => { press('mend'); back(); }, wait: 4.6 },
     ];
     const back = () => { dive.goal = 0.5; dive.aim({ x: 0, y: -0.003 }); };

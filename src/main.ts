@@ -185,7 +185,7 @@ async function start() {
     chip.cells.forEach((c, k) => { if (chip.types[c.t].pins.some(([, d], i) => d === 'o' && c.p && set.has(c.p[i]))) { const at = layout.get('instCell').indexOf(k); if (at >= 0) add(...find.cellBox(at)); } });
     if (!(x1 > x0)) return;
     // They have to fit in the part of the window that is free: beside the panel, or on a phone between the two screens and the panel, and clear of the depth gauge.
-    const r = repair.panel.getBoundingClientRect(), wide = innerWidth > NARROW, top = wide ? 0 : hud.mini.getBoundingClientRect().bottom, foot = wide || !r.height ? innerHeight - 80 : r.top;
+    const r = repair.panel.getBoundingClientRect(), wide = innerWidth > NARROW, m = hud.mini.getBoundingClientRect(), top = wide || m.top > innerHeight / 3 ? 0 : m.bottom, foot = wide || !r.height ? innerHeight - 80 : r.top;
     const w = innerWidth - (wide ? r.right : 0) - 130, h = foot - top - 50;
     const each = Math.max(((x1 - x0) * UNIT) / Math.max(120, w), ((y1 - y0) * UNIT) / Math.max(120, h)), dist = Math.min(3.6e-3, Math.max(6e-5, (each * innerHeight * rig.dist) / viewHeight()));
     const at = atlas.place((x0 + x1) / 2, (y0 + y1) / 2); dive.visit({ x: at.x, y: at.y + ((top / 2) * viewHeight() * dist) / rig.dist / innerHeight }, dist);
