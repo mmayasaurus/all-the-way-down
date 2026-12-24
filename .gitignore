@@ -7,3 +7,7 @@ hw/runs/
 hw/pdk/
 .cache/
 tmp/
+hw/isa/riscv-tests/
+hw/**/runs/
+hw/tb/obj/
+hw/tb/obj.log

@@ -1,0 +1,34 @@
+# Turtle: RTL to layout, sky130A, LibreLane "Classic" flow.
+DESIGN_NAME: turtle
+VERILOG_FILES: dir::../rtl/turtle*.v
+CLOCK_PORT: clk
+CLOCK_PERIOD: 40
+VERILOG_POWER_DEFINE: USE_POWER_PINS
+VDD_NETS: [vccd1]
+GND_NETS: [vssd1]
+# Optimise each module on its own, then flatten: every cell keeps the name of the block it came from.
+SYNTH_HIERARCHY_MODE: deferred_flatten
+
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 1540, 1160]
+CORE_AREA: [12, 12, 1528, 1148]
+PL_TARGET_DENSITY_PCT: 55
+
+MACROS:
+  sky130_sram_2kbyte_1rw1r_32x512_8:
+    instances:
+      u_ram.bank0: { location: [50, 60], orientation: N }
+      u_ram.bank1: { location: [806.9, 60], orientation: N }
+      u_ram.bank2: { location: [50, 683.46], orientation: N }
+      u_ram.bank3: { location: [806.9, 683.46], orientation: N }
+    gds: ["pdk_dir::libs.ref/sky130_sram_macros/gds/sky130_sram_2kbyte_1rw1r_32x512_8.gds"]
+    lef: ["pdk_dir::libs.ref/sky130_sram_macros/lef/sky130_sram_2kbyte_1rw1r_32x512_8.lef"]
+    vh: ["dir::../rtl/blackbox/sky130_sram_2kbyte_1rw1r_32x512_8.v"]
+    spice: ["pdk_dir::libs.ref/sky130_sram_macros/spice/sky130_sram_2kbyte_1rw1r_32x512_8.spice"]
+    lib:
+      "*": ["pdk_dir::libs.ref/sky130_sram_macros/lib/sky130_sram_2kbyte_1rw1r_32x512_8_TT_1p8V_25C.lib"]
+PDN_MACRO_CONNECTIONS:
+  - "u_ram.bank0 vccd1 vssd1 vccd1 vssd1"
+  - "u_ram.bank1 vccd1 vssd1 vccd1 vssd1"
+  - "u_ram.bank2 vccd1 vssd1 vccd1 vssd1"
+  - "u_ram.bank3 vccd1 vssd1 vccd1 vssd1"
