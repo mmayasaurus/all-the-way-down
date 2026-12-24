@@ -13,3 +13,9 @@ test('a slow graphics card gets fewer pixels, and that is enough', () => {
 });
 test('a screen capped at thirty frames a second stays sharp', () => { const { tail } = run(120, () => 1 / 30); expect(tail.filter((v) => v === 1).length / tail.length).toBeGreaterThan(0.9); });
 test('sharpness comes back after a busy spell', () => { expect(run(60, (k, now) => (now < 6 ? Math.max(1 / 60, 0.03 * k * k) : 1 / 60)).s.scale).toBe(1); });
+test('a hopeless machine is not mistaken for one that was away', () => {
+  const { s, seen } = run(60, (k) => 0.5 * Math.max(0.2, k * k)); expect(s.scale).toBeLessThan(0.4); expect(s.plain).toBe(true); expect(seen.findIndex((v) => v < 0.6)).toBeLessThan(12);
+});
+test('coming back from another tab changes nothing', () => {
+  let n = 0; expect(run(60, () => (++n % 300 === 0 ? 20 : 1 / 60)).seen.every((v) => v === 1)).toBe(true);
+});

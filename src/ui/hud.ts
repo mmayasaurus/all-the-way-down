@@ -97,7 +97,7 @@ export class Hud {
   click(id: ToolName): void { this.tools.get(id)?.click(); }
   focus(id: ToolName): void { this.tools.get(id)?.focus({ preventScroll: true }); }
   press(id: ToolName, on: boolean): void { this.tools.get(id)?.setAttribute('aria-pressed', String(on)); }
-  hint(text: string | undefined): void { if (text) this.hintEl.textContent = text; this.hintEl.classList.toggle('off', !text); }
+  hint(text: string | undefined, long = false): void { if (text) { this.hintEl.textContent = text; this.hintEl.classList.toggle('long', long); } this.hintEl.classList.toggle('off', !text); }
   say(w: Words): void {
     this.next = w; const p = w.pins ?? [], key = p.map((q) => q.name + (q.out ? '>' : '')).join(); this.pins.hidden = !p.length;
     if (key !== this.pinKey) { this.pinKey = key; this.pins.replaceChildren(...p.map((q) => { const e = el('span', q.out ? 'pin out' : 'pin'); e.append(q.name, el('b', '')); return e; })); }

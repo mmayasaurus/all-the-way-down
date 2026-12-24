@@ -15,6 +15,8 @@ export class Stage {
   private readonly sky: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly floor: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly sun = new THREE.DirectionalLight(0xfff1da, 2.6);
+  /** the browser is drawing with the processor, not with a graphics card */
+  readonly soft: boolean;
   height = 1;
   day = 1;
   /** less glow, for when a great deal is glowing at once */
@@ -25,6 +27,7 @@ export class Stage {
     const r = (this.renderer = made);
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
     canvasParent.append(r.domElement);
+    const gl = r.getContext(), who = gl.getExtension('WEBGL_debug_renderer_info'); this.soft = !!who && /swiftshader|llvmpipe|basic render/i.test(String(gl.getParameter(who.UNMASKED_RENDERER_WEBGL)));
     this.scene.environment = daylight(r);
     this.sun.position.set(-0.5, 0.9, 1.6); this.scene.add(this.sun);
 
@@ -63,8 +66,12 @@ export class Stage {
     this.composer.addPass(new RenderPass(this.scene, camera)); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
   }
 
-  resize(w: number, h: number, ratio: number, camera: THREE.PerspectiveCamera): void {
+  /** no glow and no smoothing of edges, for a machine that has nothing to spare */
+  private plain = false;
+  resize(w: number, h: number, ratio: number, camera: THREE.PerspectiveCamera, plain = false): void {
     this.height = h;
+    if (plain && !this.plain) for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) { t.samples = 0; t.dispose(); }
+    this.plain = plain;
     this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h);
     this.composer.setPixelRatio(ratio); this.composer.setSize(w, h);
     camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -78,7 +85,7 @@ export class Stage {
     this.sky.material.uniforms.uDay.value = this.day; this.floor.material.uniforms.uDay.value = this.day;
     rig.placeHome(this.floor, 0, 0, (Z.ground - 0.4) * MM, MM); this.floor.visible = this.day > 0.01;
     this.sun.intensity = 0.22 + 2.08 * this.day; this.scene.environmentIntensity = 0.22 + 0.50 * this.day;
-    this.bloom.strength = 0.5 * (1 - this.day) * (1 - 0.75 * ramp(rig.dist, 0.006, 0.02)) * (1 - 0.62 * this.calm * ramp(rig.dist, 2e-5, 2e-4)); this.bloom.enabled = this.day < 0.98;
+    this.bloom.strength = 0.5 * (1 - this.day) * (1 - 0.75 * ramp(rig.dist, 0.006, 0.02)) * (1 - 0.62 * this.calm * ramp(rig.dist, 2e-5, 2e-4)); this.bloom.enabled = this.day < 0.98 && !this.plain;
     this.renderer.toneMappingExposure = 1.25 - 0.25 * this.day;
   }
   render(): void { this.composer.render(); }

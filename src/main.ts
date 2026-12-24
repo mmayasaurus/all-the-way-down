@@ -170,7 +170,8 @@ async function start() {
   tour.onEnd = press.onEnd = (lost) => { hud.press('tour', false); if (lost) hud.hint('The tour has lost its way. Pick it again to start over.'); };
   dive.pilot = (dt) => { if (!guide.on) return false; guide.fly(dt); return true; };
   if (linked !== undefined) setTimeout(() => hud.click('code'), 900);
-  hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in' : 'Scroll to fall in');
+  if (stage.soft) hud.hint('Your browser is drawing this without the graphics card. Switch on hardware acceleration in its settings, and it will run smoothly.', true);
+  else hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in' : 'Scroll to fall in');
 
   // --- hands ---
   const hands = new Hands(canvas, rig, dive, { took: halt, zoomed: () => hud.hint(undefined), rewind, tap });
@@ -211,8 +212,8 @@ async function start() {
   { const f = find.fetNear(layout.w * 0.47, layout.h * 0.5, 900)!; deep.slicing((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); dive.site = deep.siteNear(deep.anchor.x); }
 
   // --- the size of the picture ---
-  const sharpness = new Sharpness();
-  const size = () => stage.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio) * sharpness.scale, rig.camera);
+  const sharpness = new Sharpness(stage.soft);
+  const size = () => stage.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio) * sharpness.scale, rig.camera, sharpness.plain);
   window.addEventListener('resize', size); size();
   /** Move the picture over so that an open panel does not cover what you are looking at. */
   const shift = { x: 0, y: 0 };
@@ -281,9 +282,9 @@ async function start() {
   }
 
   // --- sixty times a second ---
-  let then = performance.now();
+  let then = performance.now(), painted = false, frames = 0;
   const loop = (now: number) => {
-    const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if (now > 6000 && !document.hidden && sharpness.frame(real)) size();
+    const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if ((painted ? now > 6000 : now > 25000) && !document.hidden && sharpness.frame(real)) size();
     slide(dt); sway(now); hands.walk(dt); dive.update(dt); rig.apply(); stage.update(rig); focus();
     const keys = guide.on ? guide.keys : hands.bits; if (keys !== sentKeys) { sentKeys = keys; send({ t: 'keys', bits: keys }); }
     const hz = pace(), inside = rig.home.s !== 1;
@@ -299,7 +300,8 @@ async function start() {
     deep.update(rig, dt, innerHeight);
     die.over += ((find.memoryAt(...atlas.here) >= 0 ? 1 : 0) - die.over) * Math.min(1, dt * 5);
     stage.calm = die.u.uMany.value as number; embers.update(rig.dist, stage.renderer.getPixelRatio());
-    die.group.visible = rig.dist > 5e-9; die.paintMap(stage.renderer, 6); if (die.group.visible) die.update(rig, innerHeight);
+    die.group.visible = rig.dist > 5e-9; if (!stage.soft || ++frames % 5 === 0) painted = die.paintMap(stage.renderer, real > 0.1 ? 0.1 : 6);          // small helpings, for somebody who is struggling
+    if (die.group.visible) die.update(rig, innerHeight);
     drawOutline();
 
     if (last) {
