@@ -280,8 +280,27 @@ def main(def_path, nl, out_dir):
                 for b in range(max(1, i.nb)):
                     down(i.cell, trans * kdb.Trans(i.a * a + i.b * b) * i.trans)
     down(top_s, kdb.Trans())
-    sbook.write(out, 'sram')
     place.sort()
+    # Which bit does each cell hold? The macro's netlist says column = bit * 4 + the two low address bits and
+    # row = the rest of the address, counted from the corner nearest the first data pin. In the cell, the
+    # stored value is the node that the first port reaches through its bit line.
+    bitk = next(i for i, m in enumerate(sbook.meta) if m['name'].endswith('openram_dp_cell'))
+    m = sbook.meta[bitk]; t0, tn = m['fets']; N = list(m['nets'])
+    for line, name in (('bl0', 'Q'), ('br0', 'Qn')):
+        for t in range(t0, t0 + tn):
+            _, g, s1, d1, _ = sbook.tinfo[t * 5:t * 5 + 5]
+            if N[g] == 'wl0' and line in (N[s1], N[d1]): m['nets'][d1 if N[s1] == line else s1] = name
+    def centre(p):
+        q = kdb.Trans(p[3] % 4, p[3] >= 4, 0, 0) * kdb.Point(1560, 988)
+        return p[1] + q.x, p[2] + q.y
+    at = {i: centre(p) for i, p in enumerate(place) if p[0] == bitk}
+    group = lambda v: {x: k for k, g in enumerate(sorted({round(x / 400) for x in v})) for x in v if round(x / 400) == g}
+    cols, rows_ = group({c[0] for c in at.values()}), group({c[1] for c in at.values()})
+    assert len(set(cols.values())) == 128 and len(set(rows_.values())) == 128, (len(set(cols.values())), len(set(rows_.values())))
+    bit = [-1] * len(place)
+    for i, (x, y) in at.items(): c, r = cols[x], rows_[y]; bit[i] = (r << 2 | c & 3) * 32 + (c >> 2)
+    assert sorted(b for b in bit if b >= 0) == list(range(16384))
+    sbook.write(out, 'sram'); out.add('sramBit', 'h', bit)
     out.add('sramType', 'H', [p[0] for p in place]); out.add('sramAt', 'i', [round(q / G) for p in place for q in p[1:3]]); out.add('sramRot', 'B', [p[3] for p in place])
     out.head['blocks'] = [{'x': b[1], 'y': b[2], 'rot': b[3], 'cell': b[4], 'w': origin.width(), 'h': origin.height()} for b in blocks]
     out.head['layers'] = LAYERS

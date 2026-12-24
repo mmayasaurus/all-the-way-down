@@ -70,13 +70,20 @@ export class Dive {
   zoom(factor: number, nx: number, ny: number): void {
     this.goal *= factor;
     const slack = this.goal / this.rig.dist; if (slack < 0.02 || slack > 50) this.goal = this.rig.dist * (slack < 1 ? 0.02 : 50);
-    this.anchor = { nx, ny }; this.goto = undefined;
+    this.anchor = { nx, ny }; this.goto = undefined; this.flight = undefined;
   }
   /** Forget the pointer and head for a place instead. */
   aim(at: { x: number; y: number } | undefined): void { this.anchor = undefined; this.goto = at; }
   private goto: { x: number; y: number } | undefined;
+  /**
+   * Fly somewhere. Like a real flight, it climbs first if the place is far away, then comes down on it.
+   */
+  visit(at: { x: number; y: number }, dist: number): void { this.flight = { at, dist, top: Math.max(dist, Math.hypot(at.x - this.rig.target.x, at.y - this.rig.target.y) * 1.6), down: false }; this.goto = undefined; this.anchor = undefined; this.vx = this.vy = 0; }
+  private flight: { at: { x: number; y: number }; dist: number; top: number; down: boolean } | undefined;
+  get flying(): boolean { return !!this.flight; }
+  land(): void { this.flight = undefined; }
   pan(dx: number, dy: number, height: number): void {
-    this.goto = undefined;
+    this.goto = undefined; this.flight = undefined;
     const k = this.rig.pixel(height), c = Math.cos(this.rig.yaw), s = Math.sin(this.rig.yaw), y = dy / Math.max(0.35, Math.cos(this.rig.pitch));
     this.vx = 0; this.vy = 0;
     this.move(-(dx * c - y * s) * k, (dx * s + y * c) * k);
@@ -85,16 +92,27 @@ export class Dive {
   private move(x: number, y: number) { this.rig.target.x += x; this.rig.target.y += y; }
 
   update(dt: number): void {
-    const { rig } = this, old = rig.dist, k = 1 - Math.exp(-dt * 9);
+    const { rig } = this, old = rig.dist;
+    let k = 1 - Math.exp(-dt * 9);
+    if (this.flight) {
+      const f = this.flight, t = rig.target; k = 1;
+      if (!f.down && rig.dist >= f.top * 0.9) f.down = true;
+      // Climb or dive at a steady number of zooms per second, and slide across while high up.
+      const want = f.down ? f.dist : f.top, rate = 3.4 * dt, step = Math.max(-rate, Math.min(rate, Math.log(want / rig.dist))); this.goal = rig.dist * Math.exp(step);
+      const g = 1 - Math.exp(-dt * (f.down ? 6 : 2.2)); t.x += (f.at.x - t.x) * g; t.y += (f.at.y - t.y) * g;
+      if (f.down && Math.abs(step) < rate * 0.98 && Math.hypot(f.at.x - t.x, f.at.y - t.y) < rig.dist * 0.01) this.flight = undefined;
+      this.anchor = { nx: 0, ny: 0 };
+    }
     const next = Math.exp(lerp(Math.log(old), Math.log(this.goal), k));
     if (Math.abs(next / old - 1) > 1e-5) {
       const f = next / old, a = this.anchor ?? { nx: 0, ny: 0 }, h = this.under(a.nx, a.ny);
-      if (f < 1 && next < 3e-5) { const m = this.magnet?.(h.x, h.y), k = 1 - along(next, [[3e-6, 0], [3e-5, 1]]); if (m) { h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; } }
+      if (this.flight) { h.x = rig.target.x; h.y = rig.target.y; }
+      if (f < 1 && next < 3e-5 && !this.flight) { const m = this.magnet?.(h.x, h.y), k = 1 - along(next, [[3e-6, 0], [3e-5, 1]]); if (m) { h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; } }
       if (f < 1) { rig.target.x += (h.x - rig.target.x) * (1 - f); rig.target.y += (h.y - rig.target.y) * (1 - f); rig.target.z += (h.z - rig.target.z) * (1 - f); }
       else {
         // Coming back up, drift towards the middle of whatever contains us.
         const pull = Math.min(1, (f - 1) * (next > 0.03 ? 1.6 : 0.35)), cx = next > 0.03 ? 0 : DIE.x, cy = next > 0.03 ? 0 : DIE.y;
-        if (next > 1.2e-3 && (next > 0.03 || this.onDie)) { rig.target.x += (cx - rig.target.x) * pull; rig.target.y += (cy - rig.target.y) * pull; }
+        if (!this.flight && next > 1.2e-3 && (next > 0.03 || this.onDie)) { rig.target.x += (cx - rig.target.x) * pull; rig.target.y += (cy - rig.target.y) * pull; }
         rig.target.z += ((next > 0.05 ? 0 : h.z) - rig.target.z) * Math.min(1, (f - 1) * 2);
       }
       rig.dist = next;

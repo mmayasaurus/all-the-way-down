@@ -41,7 +41,7 @@ export interface SimFrame {
   skipped: number;
   /** seconds of history left while rewinding, else -1 */
   history: number;
-  /** address the processor is running, in words */
+  /** address of the instruction the processor is on, in bytes */
   pc: number;
 }
 export type FromSim = SimFrame | { t: 'ready' } | { t: 'sound'; samples: Float32Array } | { t: 'error'; message: string };
@@ -49,7 +49,7 @@ export type FromSim = SimFrame | { t: 'ready' } | { t: 'sound'; samples: Float32
 const SAMPLES = 10, RATE = 48000;
 /** Below this many ticks per second, ticks are played one at a time. */
 export const SLOW = 100;
-let sim: GateSim, rip: Ripple, cart: Cartridge, screen: Screen, keys = 0, hz = 245760, clocks = 0, owed = 0, last = 0, seed = 1, readyNet = -1, halted = false, pcNets: number[] = [];
+let sim: GateSim, rip: Ripple, cart: Cartridge, screen: Screen, keys = 0, hz = 245760, clocks = 0, owed = 0, last = 0, seed = 1, readyNet = -1, halted = false, pcNets: number[] = [];  // address bit -> wire, or -1
 let sum: Uint16Array, flips: Uint16Array, before: Uint8Array;
 const send = (m: FromSim, move: Transferable[] = []) => (self as unknown as Worker).postMessage(m, move);
 
@@ -171,7 +171,7 @@ function frame() {
   else if (hz >= SLOW) { if (phase < 1) phase = 1; owed += dt * hz; const n = Math.floor(owed); owed -= n; r = fast(n); remember(dt * Math.min(1, (hz / 245760) * 4)); }
   else r = slow(dt);
   const ram = sim.ram.slice(), px = screen.px.slice(), palette = screen.palette.slice(), { level, busy } = r;
-  let pc = 0; pcNets.forEach((n, i) => { pc |= sim.nets[n] << i; });
+  let pc = 0; pcNets.forEach((n, i) => { if (n >= 0) pc |= sim.nets[n] << i; });
   send({ t: 'frame', level, busy, ram, px, palette, clocks, hz: dt ? r.done / dt : 0, ready: sim.nets[readyNet] === 1, halted, phase: hz < SLOW ? phase : -1, skipped, history: rewinding ? past.length * EVERY : -1, pc },
     [level.buffer, busy.buffer, ram.buffer, px.buffer, palette.buffer]);
   if (sound && outN) { const samples = out.slice(0, outN); outN = 0; send({ t: 'sound', samples }, [samples.buffer]); }
@@ -187,7 +187,7 @@ async function handle(m: ToSim) {
       sim = await GateSim.create(m.chip); rip = new Ripple(sim, m.delay);
       const N = sim.nets.length; sum = new Uint16Array(N); flips = new Uint16Array(N); before = new Uint8Array(N); shown = new Uint8Array(N); flash = new Float32Array(N);
       readyNet = m.chip.nets.findIndex((x) => x === 'ready' || x === 'u_loader.ready');
-      pcNets = Array.from({ length: 13 }, (_, i) => m.chip.nets.indexOf(`u_core.pc[${i}]`)).filter((i) => i >= 0);
+      pcNets = Array.from({ length: 13 }, (_, i) => m.chip.nets.indexOf(`u_core.pc[${i}]`));
       boot(m.program); last = performance.now(); setInterval(frame, 1000 / 60); send({ t: 'ready' }); break;
     }
     case 'cart': boot(m.program); break;

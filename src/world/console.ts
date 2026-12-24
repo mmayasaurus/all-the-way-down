@@ -71,7 +71,21 @@ export class Handheld {
   setLeds(level: Uint8Array): void {
     for (const l of this.leds) { const v = l.net >= 0 ? level[l.net] / 255 : 0; l.m.emissiveIntensity = v * 5; l.m.color.copy(l.color).multiplyScalar(0.25 + 0.75 * v); }
   }
-  setCart(title: string, a: string, b: string): void { drawLabel(this.label.ctx, title, a, b); this.label.tex.needsUpdate = true; }
+  private readonly cart = new THREE.Group();
+  private swap: { at: number; title: string; a: string; b: string; done: () => void; half: boolean } | undefined;
+  /** Pull out the cartridge and push in another. `done` is called as it clicks home. */
+  setCart(title: string, a: string, b: string, done?: () => void): void {
+    if (!done) { drawLabel(this.label.ctx, title, a, b); this.label.tex.needsUpdate = true; return; }
+    this.swap = { at: this.swap?.at ?? 0, title, a, b, done, half: false };
+  }
+  /** Move whatever is on the move. */
+  update(dt: number): void {
+    const s = this.swap; if (!s) return;
+    s.at = Math.min(1, s.at + dt * 1.9);
+    if (s.at >= 0.5 && !s.half) { s.half = true; drawLabel(this.label.ctx, s.title, s.a, s.b); this.label.tex.needsUpdate = true; }
+    const k = s.at < 0.5 ? 1 - (1 - s.at * 2) ** 3 : 1 - ((s.at - 0.5) * 2) ** 3; this.cart.position.y = k * 62; this.cart.rotation.x = -k * 0.35;
+    if (s.at >= 1) { this.cart.position.y = 0; this.cart.rotation.x = 0; this.swap = undefined; s.done(); }
+  }
 
   private add(g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], x = 0, y = 0, z = 0, to: THREE.Object3D = this.group): THREE.Mesh {
     const o = new THREE.Mesh(g, m); o.position.set(x, y, z); to.add(o); return o;
@@ -227,7 +241,7 @@ export class Handheld {
   }
 
   private cartridge(): void {
-    const g = new THREE.Group(); g.position.set(0, 78, 2.6); this.group.add(g);
+    const g = new THREE.Group(); g.position.set(0, 78, 2.6); this.cart.add(g); this.group.add(this.cart);
     const body = new THREE.MeshPhysicalMaterial({ color: 0xf26d5b, roughness: 0.42, clearcoat: 0.3 });
     this.add(slab(rounded(58, 24, 3), 6.2, 0.6), body, 0, -2, -3.4, g);
     for (let i = 0; i < 5; i++) this.add(new THREE.BoxGeometry(20, 0.7, 0.5), body, 0, 7.6 - i * 1.3, 3.5, g);
@@ -235,7 +249,7 @@ export class Handheld {
   private cartLabel() {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 220; const ctx = c.getContext('2d')!;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    this.add(new THREE.PlaneGeometry(50, 10.7), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }), 0, 74.4, 6.05);
+    this.add(new THREE.PlaneGeometry(50, 10.7), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }), 0, 74.4, 6.05, this.cart);
     return { ctx, tex };
   }
 }

@@ -2,13 +2,18 @@ import '@fontsource-variable/recursive/full.css';
 import * as THREE from 'three';
 import { Finder } from './data/find.ts';
 import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
-import demo from './games/hello.c?raw';
+import { MemoryMap } from './data/memory.ts';
+import { CARTS, type Cart } from './games/index.ts';
 import { compile } from './lang/index.ts';
 import type { Chip } from './sim/chip.ts';
 import type { FromSim, SimFrame, ToSim } from './sim/worker.ts';
+import { Breaker } from './ui/breaker.ts';
+import { Editor, fromLink, titleOf } from './ui/editor.ts';
 import { Hud, TURTLE } from './ui/hud.ts';
+import { Shelf } from './ui/shelf.ts';
 import { blockOf, cellWords } from './ui/words.ts';
-import { describe } from './ui/story.ts';
+import { Speaker } from './ui/sound.ts';
+import { countTransistors, describe } from './ui/story.ts';
 import { Handheld } from './world/console.ts';
 import { Die } from './world/die/die.ts';
 import { Deep } from './world/deep.ts';
@@ -28,12 +33,11 @@ async function start() {
   const [chip, buf, delay] = await Promise.all([
     grab('chip/logic.json').then((r) => r.json() as Promise<Chip>), grab('chip/layout.bin').then((r) => r.arrayBuffer()), grab('chip/delay.bin').then((r) => r.arrayBuffer()),
     document.fonts.load('600 40px "Recursive Variable"'), document.fonts.load('900 40px "Recursive Variable"')]);
-  const layout = new Layout(buf), nodes = new Nodes(chip, layout), rig = new Rig(), stage = new Stage(app, rig.camera), die = new Die(layout, nodes);
+  const layout = new Layout(buf), nodes = new Nodes(chip, layout), memory = new MemoryMap(chip, layout), rig = new Rig(), stage = new Stage(app, rig.camera), die = new Die(layout, nodes, memory.simBank);
   const find = new Finder(layout, nodes, chip), inner = new Inner(layout, nodes, chip, find);
   Object.assign(die.centre, DIE);
   const netOf = (pin: string) => { const m = /^(.*?)(\d+)$/.exec(pin), p = chip.ports[pin] ?? (m && chip.ports[m[1]]); return p ? p.nets[m && !chip.ports[pin] ? Number(m[2]) : 0] ?? -1 : -1; };
   const toy = new Handheld({ stateTex: die.stateTex, netOf });
-  toy.setCart('hello', '#2f8f7e', '#f7b63f');
   stage.scene.add(toy.group, die.group);
   const dive = new Dive(rig, layout.w * UNIT, layout.h * UNIT), deep = new Deep(die); stage.scene.add(deep.group);
 
@@ -41,28 +45,53 @@ async function start() {
   window.addEventListener('resize', size); size();
 
   // --- the simulation ---
-  const worker = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' });
+  const speaker = new Speaker(), worker = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' });
   const send = (m: ToSim) => worker.postMessage(m);
   let last: SimFrame | undefined, keys = 0, paused = false, breaking = false;
   worker.onmessage = (e: MessageEvent<FromSim>) => {
     const m = e.data;
     if (m.t === 'error') { fail(m.message); return; }
+    if (m.t === 'sound') { speaker.play(m.samples); return; }
     if (m.t !== 'frame') return;
     last = m; die.setState(m.level, m.busy, m.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level);
   };
-  send({ t: 'init', chip, delay: new Uint8Array(delay), program: compile(demo).bytes });
+  const linked = await fromLink(location.hash), mine = (source: string): Cart => ({ id: 'own', title: titleOf(source), source, a: '#274a86', b: '#67b7d1', how: 'Your own program.' });
+  let cart = linked === undefined ? CARTS[0] : mine(linked), first = compile(CARTS[0].source).bytes;
+  try { first = compile(cart.source).bytes; } catch { /* the editor will say what is wrong with it */ }
+  toy.setCart(cart.title, cart.a, cart.b);
+  send({ t: 'init', chip, delay: new Uint8Array(delay), program: first });
 
+  const canvas = stage.renderer.domElement; canvas.className = 'world';
   // --- words and tools ---
   const viewWidth = () => rig.dist * 2 * Math.tan((rig.camera.fov * Math.PI) / 360);
   const fly = (width: number) => { dive.goal = width / (2 * Math.tan((rig.camera.fov * Math.PI) / 360)); dive.aim(width < 2e-3 ? undefined : { x: 0, y: 0 }); };
   const hud = new Hud(document.body, {
     fly, home: () => fly(0.24), pause: () => { paused = !paused; }, step: () => send({ t: 'step' }),
-    tool: (name, on) => { if (name === 'break') { breaking = on; document.body.style.cursor = on ? 'crosshair' : ''; hud.hint(on ? (rig.dist > 1.2e-5 ? 'Go down to the transistors, then tap one to cut it' : 'Tap a transistor to cut it') : undefined); } },
+    tool: (name, on) => {
+      if (on && name !== 'sound') for (const other of ['games', 'break', 'code', 'tour']) if (other !== name && hud.tools.get(other)!.getAttribute('aria-pressed') === 'true') { hud.press(other, false); shut(other); }
+      if (name === 'games') shelf.show(on);
+      if (name === 'code') { editor.show(on).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e))); if (on) editor.open(cart.source); }
+      document.body.classList.toggle('busy', ['games', 'break', 'code'].some((t) => hud.tools.get(t)!.getAttribute('aria-pressed') === 'true'));
+      hud.hint(undefined);
+      if (name === 'sound') { send({ t: 'sound', on }); if (on) speaker.start().catch((e: unknown) => { hud.press('sound', false); hud.hint(`No sound: ${e instanceof Error ? e.message : String(e)}`); }); else speaker.stop(); }
+      if (name === 'break') { breaking = on; canvas.style.cursor = on ? 'crosshair' : ''; breaker.show(on); } },
   });
-  hud.hint('Scroll to fall in');
+  const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(place(x, y), 1.9e-6), project: (x, y) => project(x, y), transistors: countTransistors(layout) });
+  const shut = (name: string) => { if (name === 'games') shelf.show(false); if (name === 'code') void editor.show(false); if (name === 'break') { breaking = false; canvas.style.cursor = ''; breaker.show(false); } };
+  const insert = (c: Cart, program = compile(c.source).bytes) => {
+    const same = c.id === 'own' && cart.id === 'own' && c.title === cart.title; cart = c; shelf.mark(c);
+    if (same) send({ t: 'cart', program }); else toy.setCart(c.title, c.a, c.b, () => send({ t: 'cart', program }));
+  };
+  const shelf = new Shelf(hud.root, (c) => { insert(c); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }, () => { hud.press('games', false); shelf.show(false); hud.tools.get('code')!.click(); });
+  shelf.mark(cart);
+  const editor = new Editor(hud.root, memory, {
+    run: (program) => insert(mine(editor.source), program), close: () => hud.tools.get('code')!.click(),
+    visit: (bit) => { const s = memory.spot(bit + 15); dive.visit(place(s.x, s.y), 2.6e-5); },
+  });
+  if (linked !== undefined) setTimeout(() => hud.tools.get('code')!.click(), 900);
+  hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in' : 'Scroll to fall in');
 
   // --- hands ---
-  const canvas = stage.renderer.domElement; canvas.className = 'world';
   const at = (e: { clientX: number; clientY: number }) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2] as const;
   window.addEventListener('wheel', (e) => { if ((e.target as Element).closest('.panel')) return; e.preventDefault(); const [x, y] = at(e); dive.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.02 : 0.006)), x, y); hud.hint(undefined); }, { passive: false });
   const touches = new Map<number, PointerEvent>(), pads = new Map<number, number>(); let vx = 0, vy = 0, travelled = 0, downAt = 0, pointer: { clientX: number; clientY: number } | undefined;
@@ -114,19 +143,28 @@ async function start() {
 
   /** Chip coordinates, in layout units, of a point in the world. */
   const spot = (p: { x: number; y: number }) => [(p.x - DIE.x) / UNIT + layout.w / 2, (p.y - DIE.y) / UNIT + layout.h / 2] as const;
+  const place = (x: number, y: number) => ({ x: DIE.x + (x - layout.w / 2) * UNIT, y: DIE.y + (y - layout.h / 2) * UNIT });
+  const v3 = new THREE.Vector3();
+  /** Where a spot on the chip appears on the screen, in pixels. */
+  function project(x: number, y: number): { x: number; y: number } | undefined {
+    if (rig.home.s !== 1 && rig.dist < 2e-9) return undefined;
+    const p = place(x, y); v3.set((p.x - rig.target.x) / rig.dist, (p.y - rig.target.y) / rig.dist, (DIE.z + 0.33e-6 - rig.target.z) / rig.dist).project(rig.camera);
+    return Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 && v3.z < 1 ? { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight } : undefined;
+  }
   function tap(nx: number, ny: number) {
     if (rig.dist > 1.5e-3) { dive.zoom(0.35, nx, ny); return; }
     const h = rig.hit(nx, ny, DIE.z + STACK.poly[0] * 1e-6); if (!h) return;
     const [x, y] = spot(h);
     if (breaking && rig.dist < 3e-5) {
       const f = find.fetNear(x, y, 60); if (!f) return;
-      inner.break(f.inst, f.fet, inner.broken.get(f.inst)?.get(f.fet) ? 'ok' : 'cut'); send({ t: 'faults', list: inner.faults() });
-      return;
+      breaker.toggle(f); return;
     }
     dive.zoom(0.45, nx, ny);
   }
 
   dive.magnet = (x, y) => { if (rig.dist < 2e-8) return dive.site; const [u, v] = spot({ x, y }), f = find.fetNear(u, v, 500) ?? find.fetNear(u, v, 2600); return f && { x: DIE.x + ((f.x0 + f.x1) / 2 - layout.w / 2) * UNIT, y: DIE.y + ((f.y0 + f.y1) / 2 - layout.h / 2) * UNIT }; };
+
+  { const f = find.fetNear(layout.w * 0.47, layout.h * 0.5, 900)!; deep.slicing((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); dive.site = deep.siteNear(deep.anchor.x); }
 
   // --- what is in the middle of the view ---
   const outline = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(12, 3)), new THREE.LineBasicMaterial({ color: 0x8ff5e4, transparent: true, depthTest: false }));
@@ -146,7 +184,7 @@ async function start() {
     const dt = Math.min(0.05, (now - then) / 1000); then = now;
     dive.update(dt); rig.apply(); stage.update(rig);
     const bits = keys | padKeys(); if (bits !== sentKeys) { sentKeys = bits; send({ t: 'keys', bits }); }
-    toy.group.visible = rig.far > 1e-3 && (rig.home.s === 1 || rig.dist < 4e-9); toy.melt(1 - along(rig.far, [[0.06, 0], [0.12, 1]])); toy.press(bits);
+    toy.group.visible = rig.far > 1e-3 && (rig.home.s === 1 || rig.dist < 4e-9); toy.melt(1 - along(rig.far, [[0.06, 0], [0.12, 1]])); toy.press(bits); toy.update(dt);
     rig.placeHome(toy.group, 0, 0, 0, MM);
 
     focus();
@@ -166,8 +204,9 @@ async function start() {
       hud.say(describe({ width: viewWidth(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: spot(rig.target), broken: inner.count }));
       hud.screen(last, rig.far < 0.028 || rig.home.s !== 1 && rig.dist > 1.6e-9);
     }
+    if (last) editor.update(last, paused || hz < 100);
     hud.update(now, viewWidth(), stage.day, paused ? 'Time is stopped' : hz >= FULL * 0.98 ? `Real time: ${FULL.toLocaleString('en')} ticks a second` : cap(secondOf(hz)), paused);
-    hover();
+    hover(); breaker.update();
     stage.render(); requestAnimationFrame(loop);
   };
   const clockish = new Set<number>(); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clockish.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }

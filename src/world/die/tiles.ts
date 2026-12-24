@@ -60,9 +60,11 @@ export class Tiler {
   private readonly pads: Buckets;
   /** for each memory block placement: which bit it stores, or -1 */
   readonly bitOf: Int32Array;
+  /** the simulator's number for each memory block */
+  private readonly bank: number[];
 
-  constructor(layout: Layout, nodes: Nodes) {
-    this.layout = layout; this.nodes = nodes;
+  constructor(layout: Layout, nodes: Nodes, bank: number[]) {
+    this.layout = layout; this.nodes = nodes; this.bank = bank;
     this.nx = Math.ceil(layout.w / TILE); this.ny = Math.ceil(layout.h / TILE);
     const nt = this.nx * this.ny, at = (x: number, y: number) => this.index(Math.floor(x / TILE), Math.floor(y / TILE));
     const ia = layout.get('instAt'), wb = layout.get('wireBox'), va = layout.get('viaAt');
@@ -81,7 +83,7 @@ export class Tiler {
       const c = [turn(sr[i], k[0] / 5, k[1] / 5), turn(sr[i], k[2] / 5, k[3] / 5)].map(([x, y]) => turn(b.rot, x, y));
       this.cover(ox + Math.min(c[0][0], c[1][0]), oy + Math.min(c[0][1], c[1][1]), ox + Math.max(c[0][0], c[1][0]), oy + Math.max(c[0][1], c[1][1]), add);
     }));
-    this.bitOf = new Int32Array(st.length).fill(-1);
+    this.bitOf = Int32Array.from(layout.get('sramBit'));
   }
 
   private index(tx: number, ty: number): number {
@@ -142,11 +144,11 @@ export class Tiler {
     L.head.blocks.forEach((b, bi) => {
       for (const i of this.srams[bi].in(t)) {
         const k = L.head.sram[st[i]], [px, py] = turn(b.rot, sa[i * 2], sa[i * 2 + 1]), x = b.x / 5 + px, y = b.y / 5 + py;
-        const bit = this.bitOf[i], q = bit < 0 ? NO_NET : BIT_BASE + (bi * 16384 + bit) * 2;
+        const bit = this.bitOf[i], q = bit < 0 ? NO_NET : BIT_BASE + (this.bank[bi] * 16384 + bit) * 2;
         for (let s = k.shapes[0], e = s + k.shapes[1]; s < e; s++) {
           const p = turn(sr[i], sb[s * 4], sb[s * 4 + 1]), o = turn(sr[i], sb[s * 4 + 2], sb[s * 4 + 3]);
           const [ax, ay] = turn(b.rot, p[0], p[1]), [bx, by] = turn(b.rot, o[0], o[1]);
-          const name = k.nets[sn[s]], net = name === undefined ? NO_NET : name === 'vdd' ? 1 : name === 'gnd' ? 0 : bit >= 0 && sn[s] < 2 ? q + sn[s] : NO_NET;
+          const name = k.nets[sn[s]], net = name === undefined ? NO_NET : name === 'vdd' ? 1 : name === 'gnd' ? 0 : bit < 0 ? NO_NET : name === 'Q' ? q : name === 'Qn' ? q + 1 : NO_NET;
           clip(sl[s], net, x + Math.min(ax, bx), y + Math.min(ay, by), x + Math.max(ax, bx), y + Math.max(ay, by));
         }
       }

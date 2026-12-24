@@ -64,9 +64,9 @@ export class Die {
   rects = 0;
   readonly u: Record<string, THREE.IUniform>;
 
-  constructor(layout: Layout, nodes: Nodes) {
+  constructor(layout: Layout, nodes: Nodes, bank: number[]) {
     this.layout = layout;
-    this.tiler = new Tiler(layout, nodes);
+    this.tiler = new Tiler(layout, nodes, bank);
     const rows = Math.ceil(nodes.count / 512);
     this.stateData = new Uint8Array(512 * rows * 4);
     for (let i = 0; i < nodes.count; i++) this.stateData[i * 4 + 3] = 255;
