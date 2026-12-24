@@ -1,5 +1,5 @@
 import type { MemoryMap } from '../data/memory.ts';
-import type { SimFrame } from '../sim/worker.ts';
+import type { SimFrame } from '../sim/messages.ts';
 
 /** Writes a variable's live 1s and 0s over the memory cells that hold them. */
 export class BitMarks {

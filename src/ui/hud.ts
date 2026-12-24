@@ -1,5 +1,5 @@
 import './style.css';
-import type { SimFrame } from '../sim/worker.ts';
+import type { SimFrame } from '../sim/messages.ts';
 
 /** The words and controls around the edges. */
 
@@ -23,11 +23,12 @@ export const MARKS: Mark[] = [
   { width: 1e-6, label: '1 µm' }, { width: 1e-7, label: '100 nm' }, { width: 1e-8, label: '10 nm' }, { width: 1e-9, label: '1 nm' }];
 const TOP = Math.log10(0.4), BOTTOM = Math.log10(5e-10);
 
-export interface HudHooks { fly(width: number): void; home(): void; tool(name: string, on: boolean): void; pause(): void; step(): void; /** run at full speed whatever the depth */ rush(): void; rewind(on: boolean): void; }
+export type ToolName = 'games' | 'break' | 'code' | 'sound' | 'tour' | 'about';
+export interface HudHooks { /** go to where the view is this many metres high */ fly(height: number): void; home(): void; tool(name: ToolName, on: boolean): void; pause(): void; step(): void; /** run at full speed whatever the depth */ rush(): void; rewind(on: boolean): void; }
 
 export class Hud {
   readonly root = el('div', 'hud');
-  readonly tools = new Map<string, HTMLButtonElement>();
+  private readonly tools = new Map<ToolName, HTMLButtonElement>();
   private readonly name = el('h1', 'name', 'All the way down');
   private readonly words = el('div', 'words');
   private readonly title = el('h2', '');
@@ -68,7 +69,7 @@ export class Hud {
     this.backBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hooks.rewind(true); } }); this.backBtn.addEventListener('keyup', back(false));
     pace.append(this.paceText, this.pauseBtn, this.backBtn, this.rushBtn, this.stepBtn); this.stepBtn.hidden = true;
     this.words.append(this.title, this.body); cap.append(this.words, this.pins, pace);
-    cap.setAttribute('aria-live', 'polite');
+    this.words.setAttribute('aria-live', 'polite');
     const gauge = el('nav', 'gauge'); gauge.setAttribute('aria-label', 'Depth'); gauge.append(el('div', 'rail'));
     for (const m of MARKS) { const b = el('button', 'mark', m.label); b.style.top = `${this.at(m.width) * 100}%`; b.addEventListener('click', () => hooks.fly(m.width)); gauge.append(b); this.marks.push([m, b]); }
     gauge.append(this.turtle);
@@ -79,7 +80,10 @@ export class Hud {
   }
   private at(width: number): number { return (TOP - Math.log10(width)) / (TOP - BOTTOM); }
 
-  press(id: string, on: boolean): void { this.tools.get(id)?.setAttribute('aria-pressed', String(on)); }
+  /** Tools that are switched on. */
+  open(): ToolName[] { return [...this.tools].filter(([, b]) => b.getAttribute('aria-pressed') === 'true').map(([id]) => id); }
+  click(id: ToolName): void { this.tools.get(id)?.click(); }
+  press(id: ToolName, on: boolean): void { this.tools.get(id)?.setAttribute('aria-pressed', String(on)); }
   hint(text: string | undefined): void { if (text) this.hintEl.textContent = text; this.hintEl.classList.toggle('off', !text); }
   say(w: Words): void {
     this.next = w; const p = w.pins ?? [], key = p.map((q) => q.name + (q.out ? '>' : '')).join(); this.pins.hidden = !p.length;

@@ -2,7 +2,7 @@ import type { Finder } from '../data/find.ts';
 import { type Layout, UNIT_NM } from '../data/layout.ts';
 import { pads } from '../data/pads.ts';
 import { type Chip, drivers } from '../sim/chip.ts';
-import type { SimFrame } from '../sim/worker.ts';
+import type { SimFrame } from '../sim/messages.ts';
 import type { Words } from '../ui/hud.ts';
 import { type Dive, SHRINK } from './dive.ts';
 import { DIE, MM, PCB, SCREEN, Z } from './places.ts';

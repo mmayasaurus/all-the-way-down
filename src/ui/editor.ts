@@ -2,7 +2,7 @@ import type { Cart } from '../games/index.ts';
 import type { MemoryMap } from '../data/memory.ts';
 import { CompileError, type Compiled, compile } from '../lang/index.ts';
 import { disasm } from '../lang/disasm.ts';
-import type { SimFrame } from '../sim/worker.ts';
+import type { SimFrame } from '../sim/messages.ts';
 
 /** Write a program, watch it run. The heavy text editor is only fetched when somebody opens this. */
 

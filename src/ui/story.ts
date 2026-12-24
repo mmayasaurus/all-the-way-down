@@ -1,7 +1,7 @@
 import type { Finder } from '../data/find.ts';
 import type { Layout } from '../data/layout.ts';
 import type { Chip } from '../sim/chip.ts';
-import type { SimFrame } from '../sim/worker.ts';
+import type { SimFrame } from '../sim/messages.ts';
 import { BUTTONS, DIE, DPAD, MM, SCREEN } from '../world/places.ts';
 import type { Words } from './hud.ts';
 import { blockOf, size, wordsFor } from './words.ts';

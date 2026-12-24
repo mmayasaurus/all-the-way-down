@@ -1,4 +1,4 @@
-import type { Chip } from './chip.ts';
+import { type FromSim, SLOW, type ToSim } from './messages.ts';
 import { Cartridge, Screen } from './devices.ts';
 import { type Fault, GateSim } from './gatesim.ts';
 import { type Change, Ripple, TICK } from './ripple.ts';
@@ -10,50 +10,7 @@ import { type Change, Ripple, TICK } from './ripple.ts';
  * changed. Slowed down enough, single ticks are played out gate by gate instead.
  */
 
-export type ToSim =
-  | { t: 'init'; chip: Chip; delay: Uint8Array; program: Uint8Array }
-  | { t: 'cart'; program: Uint8Array }
-  /** ticks per second; `watch` lists wires worth waiting for when things are very slow */
-  | { t: 'pace'; hz: number; watch: number[] }
-  | { t: 'step' }
-  | { t: 'keys'; bits: number }
-  | { t: 'faults'; list: Fault[] }
-  | { t: 'flip'; what: 'ram'; bit: number }
-  | { t: 'rewind'; on: boolean }
-  | { t: 'sound'; on: boolean }
-  /** clip a probe on a wire: its last ticks come with every frame, and the loudspeaker plays it; -1 lets go */
-  | { t: 'probe'; net: number };
-
-export interface SimFrame {
-  t: 'frame';
-  /** per wire: share of the time it was high, 0-255 */
-  level: Uint8Array;
-  /** per wire: how often it changed, 0-255 */
-  busy: Uint8Array;
-  ram: Uint8Array;
-  px: Uint8Array;
-  palette: Uint16Array;
-  clocks: number;
-  hz: number;
-  ready: boolean;
-  halted: boolean;
-  /** when single ticks are being played: how far into the tick, 0..1; otherwise -1 */
-  phase: number;
-  /** ticks passed over while waiting for a watched wire to do something */
-  skipped: number;
-  /** seconds of history left while rewinding, else -1 */
-  history: number;
-  /** address of the instruction the processor is on, in bytes */
-  pc: number;
-  /** the wire the probe is on, or -1, and what it did in its most recent ticks, newest last */
-  probe: number;
-  trace: Uint8Array;
-}
-export type FromSim = SimFrame | { t: 'ready' } | { t: 'sound'; samples: Float32Array } | { t: 'error'; message: string };
-
 const SAMPLES = 10, RATE = 48000;
-/** Below this many ticks per second, ticks are played one at a time. */
-export const SLOW = 100;
 let sim: GateSim, rip: Ripple, cart: Cartridge, screen: Screen, keys = 0, hz = 245760, clocks = 0, owed = 0, last = 0, seed = 1, readyNet = -1, halted = false, pcNets: number[] = [];  // address bit -> wire, or -1
 let sum: Uint16Array, flips: Uint16Array, before: Uint8Array;
 const send = (m: FromSim, move: Transferable[] = []) => (self as unknown as Worker).postMessage(m, move);

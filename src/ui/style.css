@@ -180,3 +180,5 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
   .mini { right: 118px; bottom: 14px; width: 92px; } .mini canvas { width: 92px; height: 92px; }
   .shelf { max-height: calc(100vh - 70px); overflow: auto; } .panel.about { max-height: calc(100vh - 80px); }
 }
+
+.fail { position: fixed; inset: auto 0 40% 0; text-align: center; padding: 0 24px; font-weight: 600; }

@@ -1,6 +1,6 @@
 import type { Finder, FetSpot } from '../data/find.ts';
 import type { Chip } from '../sim/chip.ts';
-import type { ToSim } from '../sim/worker.ts';
+import type { ToSim } from '../sim/messages.ts';
 import { truth } from '../sim/switches.ts';
 import type { Inner } from '../world/inner.ts';
 import { blockOf, cellWords } from './words.ts';
