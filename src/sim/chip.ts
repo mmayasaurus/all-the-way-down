@@ -10,6 +10,7 @@ export interface CellType {
   out: Record<string, Expr>;
   ff?: { q: string; qn: string; clock: string; next: Expr };
   sram?: boolean;
+  pad?: boolean;
 }
 
 export interface Cell {

@@ -82,7 +82,7 @@ function program(): string {
   return `${out}return 0;\n}\n`;
 }
 
-const chip = JSON.parse(readFileSync('hw/out/logic.json', 'utf8')) as Chip, sim = await GateSim.create(chip);
+const chip = JSON.parse(readFileSync(process.env.CHIP ?? 'hw/out/logic.json', 'utf8')) as Chip, sim = await GateSim.create(chip);
 const at = (n: string) => chip.nets.indexOf(n);
 const booted = at('ready') >= 0 ? at('ready') : at('u_loader.ready');
 mkdirSync('tmp/fuzz', { recursive: true });

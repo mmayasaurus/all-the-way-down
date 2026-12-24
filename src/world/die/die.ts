@@ -5,11 +5,11 @@ import { FRAG, ID_FRAG, ID_VERT, MAP_FRAG, MAP_VERT, VERT } from './shaders.ts';
 import { GROUPS, TILE, Tiler } from './tiles.ts';
 
 const UNIT = UNIT_NM * 1e-9;
-/** Metal is seen as metal: each layer has its own cast so the stack can be read. */
+/** Every layer gets its own cool colour. Warm light is kept for one thing only: a wire that is saying 1. */
 const TINT: Record<LayerName, number> = {
-  nwell: 0x2b3866, nsd: 0x2f9c74, psd: 0xc07a45, ntap: 0x53687c, ptap: 0x53687c, ngate: 0x55d8a4, pgate: 0xf0a060, poly: 0xc23a63,
-  licon: 0x9fa6c0, li1: 0x7f83c4, mcon: 0xa6b0c8, met1: 0x3f9dc4, via: 0xa6b0c8, met2: 0xc46a94, via2: 0xa6b0c8, met3: 0x4fb58a,
-  via3: 0xa6b0c8, met4: 0xd09a4a, via4: 0xa6b0c8, met5: 0xc9c2da,
+  nwell: 0x222c5a, nsd: 0x2b9a86, psd: 0x8a5fb0, ntap: 0x46566e, ptap: 0x46566e, ngate: 0x3fc4a6, pgate: 0xb07ad8, poly: 0xa8397c,
+  licon: 0x8f98b8, li1: 0x6a74bc, mcon: 0x97a2c0, met1: 0x2f86b6, via: 0x97a2c0, met2: 0x7c5cb8, via2: 0x97a2c0, met3: 0x2f9a8c,
+  via3: 0x97a2c0, met4: 0x4a76a8, via4: 0x97a2c0, met5: 0x9fb2c6,
 };
 const MAP_W = 4096;
 
@@ -53,6 +53,10 @@ export class Die {
   private mapNext = 0;
   private readonly mapOrder: number[];
   private readonly stateData: Uint8Array;
+  private readonly want: Float32Array;
+  /** what each node is at right now, 0-255 */
+  readonly volts: Float32Array;
+  private readonly busy: Uint8Array;
   readonly stateTex: THREE.DataTexture;
   readonly bitTex: THREE.DataTexture;
   private readonly bitData = new Uint8Array(256 * 256);
@@ -66,6 +70,7 @@ export class Die {
     const rows = Math.ceil(nodes.count / 512);
     this.stateData = new Uint8Array(512 * rows * 4);
     for (let i = 0; i < nodes.count; i++) this.stateData[i * 4 + 3] = 255;
+    this.want = new Float32Array(nodes.count); this.volts = new Float32Array(nodes.count); this.busy = new Uint8Array(nodes.named);
     this.stateTex = new THREE.DataTexture(this.stateData, 512, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.bitTex = new THREE.DataTexture(this.bitData, 256, 256, THREE.RedFormat, THREE.UnsignedByteType);
     const z: number[] = [], tint: THREE.Color[] = [];
@@ -73,7 +78,7 @@ export class Die {
     this.u = {
       uState: { value: this.stateTex }, uBits: { value: this.bitTex }, uZ: { value: z }, uShow: { value: new Array<number>(20).fill(1) },
       uTint: { value: tint }, uPx: { value: 1 }, uGlow: { value: 1 }, uHaze: { value: new THREE.Color(0x070a10) }, uViewRot: { value: new THREE.Matrix4() },
-      uFocusZ: { value: 0 }, uLayerZ: { value: LAYERS.map((_, i) => z[i * 2 + 1]) }, uFade: { value: 1 }, uId: { value: null },
+      uFocusZ: { value: 0 }, uLayerZ: { value: LAYERS.map((_, i) => z[i * 2 + 1]) }, uFade: { value: 1 }, uId: { value: null }, uCut: { value: -1e9 }, uCutHere: { value: -1e9 },
     };
     const make = (vertexShader: string, fragmentShader: string) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: this.u });
     this.material = make(VERT, FRAG); this.material.alphaToCoverage = true; this.mapMaterial = make(MAP_VERT, MAP_FRAG); this.idMaterial = make(ID_VERT, ID_FRAG);
@@ -109,15 +114,22 @@ export class Die {
   }
   get mapDone(): number { return this.mapNext / this.mapOrder.length; }
 
-  /** New voltages from the simulation. */
+  /** New voltages from the simulation. They are eased towards, not jumped to: see `ease`. */
   setState(level: Uint8Array, busy: Uint8Array, ram: Uint8Array): void {
-    const d = this.stateData;
-    for (let i = 0; i < level.length; i++) { d[i * 4] = level[i]; d[i * 4 + 1] = busy[i]; }
-    d[0] = 0; d[4] = 255;
-    this.stateTex.needsUpdate = true;
+    this.want.set(level); this.busy.set(busy); this.want[0] = 0; this.want[1] = 255;
     for (let i = 0; i < 65536; i++) this.bitData[i] = (ram[i >> 3] >> (i & 7)) & 1 ? 255 : 0;
     this.bitTex.needsUpdate = true;
   }
+  /** Set the voltage of a wire inside a cell, which the simulation does not know about. */
+  setNode(node: number, v: number): void { this.want[node] = v; }
+  /** Voltages take a moment to rise and fall. `tau` is that moment, in seconds of watching. */
+  ease(dt: number, tau: number): void {
+    const d = this.stateData, { want, volts, busy } = this, k = tau <= 0 ? 1 : 1 - Math.exp(-dt / tau);
+    for (let i = 0; i < want.length; i++) { const v = (volts[i] += (want[i] - volts[i]) * k); d[i * 4] = v + 0.5; }
+    for (let i = 0; i < busy.length; i++) d[i * 4 + 1] = busy[i];
+    this.stateTex.needsUpdate = true;
+  }
+  mark(node: number, on: number): void { this.stateData[node * 4 + 2] = on; }
 
   update(rig: Rig, height: number): void {
     this.frame++;
@@ -189,7 +201,8 @@ export class Die {
       geo.instanceCount = t.info[g].length; rects += geo.instanceCount;
       if (lids) geo.setDrawRange(0, 6);
       const m = new THREE.Mesh(geo, material);
-      m.position.set(x * TILE, y * TILE, 0); m.frustumCulled = false; m.renderOrder = GROUPS - g;
+      m.position.set(x * TILE, y * TILE, 0);
+      if (!lids) m.onBeforeRender = () => { this.u.uCutHere.value = (this.u.uCut.value as number) - y * TILE; this.material.uniformsNeedUpdate = true; }; m.frustumCulled = false; m.renderOrder = GROUPS - g;
       return m;
     });
     return { meshes, used: this.frame, rects };

@@ -1,78 +1,186 @@
 import '@fontsource-variable/recursive/full.css';
-import { Layout, Nodes, UNIT_NM } from './data/layout.ts';
+import * as THREE from 'three';
+import { Finder } from './data/find.ts';
+import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
 import demo from './games/hello.c?raw';
 import { compile } from './lang/index.ts';
 import type { Chip } from './sim/chip.ts';
 import type { FromSim, SimFrame, ToSim } from './sim/worker.ts';
+import { Hud, TURTLE } from './ui/hud.ts';
+import { blockOf, cellWords } from './ui/words.ts';
+import { describe } from './ui/story.ts';
 import { Handheld } from './world/console.ts';
 import { Die } from './world/die/die.ts';
+import { Deep } from './world/deep.ts';
 import { Dive, along } from './world/dive.ts';
-import { DIE, MM } from './world/places.ts';
+import { Inner } from './world/inner.ts';
+import { DIE, KEYS, MM, Z } from './world/places.ts';
 import { Rig } from './world/rig.ts';
 import { Stage } from './world/stage.ts';
+import { FULL, paceAt, secondOf } from './world/time.ts';
 
+const UNIT = UNIT_NM * 1e-9;
 const app = document.getElementById('app')!;
-document.body.style.cssText = 'margin:0;overflow:hidden;background:#cfe8e6;touch-action:none;overscroll-behavior:none';
+const loading = document.createElement('div'); loading.className = 'load'; loading.innerHTML = `${TURTLE}<p>Unpacking a chip…</p>`; document.body.append(loading);
+const grab = async (path: string): Promise<Response> => { const r = await fetch(path); if (!r.ok) throw new Error(`could not load ${path} (${r.status})`); return r; };
 
 async function start() {
-  const [chip, buf] = await Promise.all([
-    fetch('chip/logic.json').then((r) => r.json() as Promise<Chip>), fetch('chip/layout.bin').then((r) => r.arrayBuffer()),
+  const [chip, buf, delay] = await Promise.all([
+    grab('chip/logic.json').then((r) => r.json() as Promise<Chip>), grab('chip/layout.bin').then((r) => r.arrayBuffer()), grab('chip/delay.bin').then((r) => r.arrayBuffer()),
     document.fonts.load('600 40px "Recursive Variable"'), document.fonts.load('900 40px "Recursive Variable"')]);
   const layout = new Layout(buf), nodes = new Nodes(chip, layout), rig = new Rig(), stage = new Stage(app, rig.camera), die = new Die(layout, nodes);
+  const find = new Finder(layout, nodes, chip), inner = new Inner(layout, nodes, chip, find);
   Object.assign(die.centre, DIE);
   const netOf = (pin: string) => { const m = /^(.*?)(\d+)$/.exec(pin), p = chip.ports[pin] ?? (m && chip.ports[m[1]]); return p ? p.nets[m && !chip.ports[pin] ? Number(m[2]) : 0] ?? -1 : -1; };
   const toy = new Handheld({ stateTex: die.stateTex, netOf });
   toy.setCart('hello', '#2f8f7e', '#f7b63f');
   stage.scene.add(toy.group, die.group);
-  const dive = new Dive(rig, (layout.w * UNIT_NM) / 1e9, (layout.h * UNIT_NM) / 1e9);
+  const dive = new Dive(rig, layout.w * UNIT, layout.h * UNIT), deep = new Deep(die); stage.scene.add(deep.group);
 
   const size = () => stage.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio), rig.camera);
   window.addEventListener('resize', size); size();
 
+  // --- the simulation ---
   const worker = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' });
   const send = (m: ToSim) => worker.postMessage(m);
-  let last: SimFrame | undefined, keys = 0;
+  let last: SimFrame | undefined, keys = 0, paused = false, breaking = false;
   worker.onmessage = (e: MessageEvent<FromSim>) => {
     const m = e.data;
-    if (m.t === 'error') throw new Error(m.message);
+    if (m.t === 'error') { fail(m.message); return; }
     if (m.t !== 'frame') return;
-    last = m; die.setState(m.level, m.busy, m.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); Object.assign(window, { sim: m });
+    last = m; die.setState(m.level, m.busy, m.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level);
   };
-  send({ t: 'init', chip, program: compile(demo).bytes });
+  send({ t: 'init', chip, delay: new Uint8Array(delay), program: compile(demo).bytes });
 
+  // --- words and tools ---
+  const viewWidth = () => rig.dist * 2 * Math.tan((rig.camera.fov * Math.PI) / 360);
+  const fly = (width: number) => { dive.goal = width / (2 * Math.tan((rig.camera.fov * Math.PI) / 360)); dive.aim(width < 2e-3 ? undefined : { x: 0, y: 0 }); };
+  const hud = new Hud(document.body, {
+    fly, home: () => fly(0.24), pause: () => { paused = !paused; }, step: () => send({ t: 'step' }),
+    tool: (name, on) => { if (name === 'break') { breaking = on; document.body.style.cursor = on ? 'crosshair' : ''; hud.hint(on ? (rig.dist > 1.2e-5 ? 'Go down to the transistors, then tap one to cut it' : 'Tap a transistor to cut it') : undefined); } },
+  });
+  hud.hint('Scroll to fall in');
+
+  // --- hands ---
+  const canvas = stage.renderer.domElement; canvas.className = 'world';
   const at = (e: { clientX: number; clientY: number }) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2] as const;
-  window.addEventListener('wheel', (e) => { e.preventDefault(); const [x, y] = at(e); dive.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.02 : 0.006)), x, y); }, { passive: false });
-  const touches = new Map<number, PointerEvent>(); let vx = 0, vy = 0;
-  stage.renderer.domElement.addEventListener('pointerdown', (e) => { touches.set(e.pointerId, e); stage.renderer.domElement.setPointerCapture(e.pointerId); vx = vy = 0; });
+  window.addEventListener('wheel', (e) => { if ((e.target as Element).closest('.panel')) return; e.preventDefault(); const [x, y] = at(e); dive.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.02 : 0.006)), x, y); hud.hint(undefined); }, { passive: false });
+  const touches = new Map<number, PointerEvent>(), pads = new Map<number, number>(); let vx = 0, vy = 0, travelled = 0, downAt = 0, pointer: { clientX: number; clientY: number } | undefined;
+  const padKeys = () => { let b = 0; for (const v of pads.values()) b |= v; return b; };
+  /** Which of the console's buttons is here? */
+  const button = (e: PointerEvent): number => {
+    if (rig.dist < 0.12) return 0;
+    const h = rig.hit(...at(e), Z.frontTop * MM); if (!h) return 0;
+    const x = h.x / MM, y = h.y / MM; let best = 0, near = 1.25;
+    for (const [bit, bx, by, r] of KEYS) { const d = Math.hypot(x - bx, y - by) / r; if (d < near) { near = d; best = 1 << bit; } }
+    return best;
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.setPointerCapture(e.pointerId);
+    const b = button(e); if (b) { pads.set(e.pointerId, b); return; }
+    touches.set(e.pointerId, e); vx = vy = 0; travelled = 0; downAt = performance.now();
+  });
   window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') pointer = e;
+    if (pads.has(e.pointerId)) { const b = button(e); pads.set(e.pointerId, b); return; }
     const was = touches.get(e.pointerId); if (!was) return;
-    const dx = e.clientX - was.clientX, dy = e.clientY - was.clientY;
-    if (touches.size === 1) { if (e.buttons & 2 || e.shiftKey) { dive.turnBy -= dx * 0.006; dive.leanBy += dy * 0.004; } else { dive.pan(dx, dy, innerHeight); vx = vx * 0.5 + dx * 0.5; vy = vy * 0.5 + dy * 0.5; } }
-    else if (touches.size === 2) {
+    const dx = e.clientX - was.clientX, dy = e.clientY - was.clientY; travelled += Math.abs(dx) + Math.abs(dy);
+    if (touches.size === 1) {
+      // Up here you are turning a toy in your hands; down there you are sliding a map around.
+      if (e.buttons & 2 || e.shiftKey || rig.dist > 0.13) { dive.turnBy -= dx * 0.006; dive.leanBy += dy * 0.004; }
+      else { dive.pan(dx, dy, innerHeight); vx = vx * 0.5 + dx * 0.5; vy = vy * 0.5 + dy * 0.5; }
+    } else if (touches.size === 2) {
       const o = [...touches.values()].find((p) => p.pointerId !== e.pointerId)!, a = Math.hypot(was.clientX - o.clientX, was.clientY - o.clientY), b = Math.hypot(e.clientX - o.clientX, e.clientY - o.clientY);
       const [mx, my] = at({ clientX: (e.clientX + o.clientX) / 2, clientY: (e.clientY + o.clientY) / 2 });
-      dive.zoom(a / b, mx, my); dive.pan(dx / 2, dy / 2, innerHeight);
+      dive.zoom(a / Math.max(1, b), mx, my); dive.pan(dx / 2, dy / 2, innerHeight); hud.hint(undefined);
       dive.turnBy += Math.atan2(e.clientY - o.clientY, e.clientX - o.clientX) - Math.atan2(was.clientY - o.clientY, was.clientX - o.clientX);
     }
     touches.set(e.pointerId, e);
   });
-  const up = (e: PointerEvent) => { if (touches.delete(e.pointerId) && !touches.size) dive.fling(vx, vy, innerHeight); };
+  const up = (e: PointerEvent) => {
+    if (pads.delete(e.pointerId)) return;
+    if (!touches.delete(e.pointerId) || touches.size) return;
+    if (travelled < 7 && performance.now() - downAt < 400) tap(...at(e)); else if (rig.dist <= 0.13) dive.fling(vx, vy, innerHeight);
+  };
   window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   window.addEventListener('contextmenu', (e) => e.preventDefault());
-  const MAP: Record<string, number> = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, ArrowDown: 8, z: 16, x: 32, Enter: 64, Shift: 128 };
-  const key = (down: boolean) => (e: KeyboardEvent) => { const b = MAP[e.key]; if (!b) return; e.preventDefault(); keys = down ? keys | b : keys & ~b; send({ t: 'keys', bits: keys }); };
-  window.addEventListener('keydown', key(true)); window.addEventListener('keyup', key(false));
+  const MAP: Record<string, number> = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, ArrowDown: 8, z: 16, x: 32, ' ': 16, Enter: 64, Shift: 128 };
+  const key = (down: boolean) => (e: KeyboardEvent) => {
+    if ((e.target as Element).closest('.panel') || e.metaKey || e.ctrlKey) return;
+    if (down && (e.key === '+' || e.key === '=' || e.key === '-')) { dive.zoom(e.key === '-' ? 1.6 : 0.62, 0, 0); hud.hint(undefined); }
+    const b = MAP[e.key]; if (!b || (e.key === ' ' && e.target instanceof HTMLButtonElement)) return; e.preventDefault(); keys = down ? keys | b : keys & ~b;
+  };
+  window.addEventListener('keydown', key(true)); window.addEventListener('keyup', key(false)); window.addEventListener('blur', () => { keys = 0; pads.clear(); });
 
-  Object.assign(window, { rig, die, dive, toy, stage, send, last: () => last });
+  /** Chip coordinates, in layout units, of a point in the world. */
+  const spot = (p: { x: number; y: number }) => [(p.x - DIE.x) / UNIT + layout.w / 2, (p.y - DIE.y) / UNIT + layout.h / 2] as const;
+  function tap(nx: number, ny: number) {
+    if (rig.dist > 1.5e-3) { dive.zoom(0.35, nx, ny); return; }
+    const h = rig.hit(nx, ny, DIE.z + STACK.poly[0] * 1e-6); if (!h) return;
+    const [x, y] = spot(h);
+    if (breaking && rig.dist < 3e-5) {
+      const f = find.fetNear(x, y, 60); if (!f) return;
+      inner.break(f.inst, f.fet, inner.broken.get(f.inst)?.get(f.fet) ? 'ok' : 'cut'); send({ t: 'faults', list: inner.faults() });
+      return;
+    }
+    dive.zoom(0.45, nx, ny);
+  }
+
+  dive.magnet = (x, y) => { if (rig.dist < 2e-8) return dive.site; const [u, v] = spot({ x, y }), f = find.fetNear(u, v, 500) ?? find.fetNear(u, v, 2600); return f && { x: DIE.x + ((f.x0 + f.x1) / 2 - layout.w / 2) * UNIT, y: DIE.y + ((f.y0 + f.y1) / 2 - layout.h / 2) * UNIT }; };
+
+  // --- what is in the middle of the view ---
+  const outline = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(12, 3)), new THREE.LineBasicMaterial({ color: 0x8ff5e4, transparent: true, depthTest: false }));
+  outline.frustumCulled = false; outline.renderOrder = 50; die.group.add(outline);
+  let inst = -1, sentPace = 0, sentKeys = -1, sentWatch = '';
+  function focus() {
+    const d = rig.dist; if (d > 6e-5 || !dive.onDie) { inst = -1; return; }
+    const [x, y] = spot(rig.target), near = find.cellsNear(x, y, 200).filter((i) => find.chipCell(i));
+    if (!near.includes(inst) || near[0] !== inst && Math.hypot(...middle(near[0], x, y)) < Math.hypot(...middle(inst, x, y)) * 0.8) inst = near[0] ?? -1;
+  }
+  const middle = (i: number, x: number, y: number): [number, number] => { const b = find.cellBox(i); return [Math.max(b[0] - x, 0, x - b[2]) + 1, Math.max(b[1] - y, 0, y - b[3]) + 1]; };
+
+  hud.root.classList.add('on'); loading.classList.add('off'); setTimeout(() => loading.remove(), 800);
+  Object.assign(window, { rig, die, deep, dive, toy, stage, send, find, inner, chip, layout, nodes, hud, sim: () => last, focusCell: () => inst });
   let then = performance.now();
   const loop = (now: number) => {
     const dt = Math.min(0.05, (now - then) / 1000); then = now;
     dive.update(dt); rig.apply(); stage.update(rig);
-    toy.group.visible = rig.dist > 1e-3; toy.melt(1 - along(rig.dist, [[0.06, 0], [0.12, 1]])); toy.press(keys);
-    rig.place(toy.group, 0, 0, 0, MM);
-    die.paintMap(stage.renderer, 6); die.update(rig, innerHeight);
+    const bits = keys | padKeys(); if (bits !== sentKeys) { sentKeys = bits; send({ t: 'keys', bits }); }
+    toy.group.visible = rig.far > 1e-3 && (rig.home.s === 1 || rig.dist < 4e-9); toy.melt(1 - along(rig.far, [[0.06, 0], [0.12, 1]])); toy.press(bits);
+    rig.placeHome(toy.group, 0, 0, 0, MM);
+
+    focus();
+    const cell = inst >= 0 ? find.chipCell(inst) : undefined, hz = paused ? 0 : paceAt(rig.dist), watch = hz < 3 && cell?.p ? cell.p.filter((n) => n > 1 && !clockish.has(n)) : [], wk = watch.join();
+    if (hz !== sentPace || wk !== sentWatch) { sentPace = hz; sentWatch = wk; send({ t: 'pace', hz, watch }); }
+    if (rig.dist < 5e-5) { const [x, y] = spot(rig.target); inner.solve(find.cellsNear(x, y, (rig.dist / UNIT) * 0.75), last?.level ?? new Uint8Array(chip.nets.length), (n, v) => die.setNode(n, v)); }
+    die.ease(dt, hz > 200 ? 0 : Math.min(0.32, Math.max(0.03, 0.0011 / Math.max(hz, 1e-4))));
+    if (rig.dist < 5e-6 && rig.dist > 2e-8) { const [x, y] = spot(rig.target); deep.slicing(x, y); }
+    if (rig.dist < 2e-7 && rig.dist > 3e-9) dive.site = deep.siteNear(rig.target.x);
+    deep.update(rig, dt, innerHeight);
+    die.group.visible = rig.dist > 5e-9; die.paintMap(stage.renderer, 6); if (die.group.visible) die.update(rig, innerHeight);
+
+    const o = along(rig.dist, [[1.2e-6, 0], [2.4e-6, 1], [1.6e-5, 1], [4e-5, 0]]); outline.visible = inst >= 0 && o > 0.01;
+    if (outline.visible) { const b = find.cellBox(inst), z = (STACK.li1[0] + 0.15) * 1000 / UNIT_NM, p = outline.geometry.getAttribute('position'); [[0, 1], [2, 1], [2, 3], [0, 3]].forEach(([i, j], k) => p.setXYZ(k, b[i], b[j], z)); p.needsUpdate = true; outline.material.opacity = o * 0.8; }
+
+    if (last) {
+      hud.say(describe({ width: viewWidth(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: spot(rig.target), broken: inner.count }));
+      hud.screen(last, rig.far < 0.028 || rig.home.s !== 1 && rig.dist > 1.6e-9);
+    }
+    hud.update(now, viewWidth(), stage.day, paused ? 'Time is stopped' : hz >= FULL * 0.98 ? `Real time: ${FULL.toLocaleString('en')} ticks a second` : cap(secondOf(hz)), paused);
+    hover();
     stage.render(); requestAnimationFrame(loop);
   };
+  const clockish = new Set<number>(); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clockish.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }
+  const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  function hover() {
+    if (!pointer || touches.size || rig.dist > 2.2e-3 || rig.dist < 1.5e-6 || !dive.onDie) { hud.label(undefined); return; }
+    const h = rig.hit(...at(pointer), DIE.z + dive.dieFocus(rig.dist)); if (!h) { hud.label(undefined); return; }
+    const [x, y] = spot(h), i = find.cellsNear(x, y, rig.dist > 1e-4 ? 900 : 12).find((k) => find.chipCell(k)), c = i === undefined ? undefined : find.chipCell(i);
+    if (find.memoryAt(x, y) >= 0) hud.label('<b>Memory</b>', pointer.clientX + 14, pointer.clientY + 16);
+    else if (c) { const [block] = blockOf(chip, c.m); hud.label(rig.dist > 6e-5 ? `<b>${cap(block)}</b>` : `<b>${cellWords(chip.types[c.t].name).name}</b> in ${block}`, pointer.clientX + 14, pointer.clientY + 16); }
+    else hud.label(undefined);
+  }
   requestAnimationFrame(loop);
 }
-start().catch((e: unknown) => { app.textContent = String(e); });
+function fail(message: string) { const p = document.createElement('p'); p.style.cssText = 'position:fixed;inset:auto 0 40% 0;text-align:center;padding:0 24px;font-weight:600'; p.textContent = `Something broke that was not a transistor. ${message}`; document.body.append(p); }
+start().catch((e: unknown) => { loading.remove(); fail(e instanceof Error ? e.message : String(e)); });

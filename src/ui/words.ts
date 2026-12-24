@@ -1,0 +1,59 @@
+import type { Chip } from '../sim/chip.ts';
+
+/** Plain-language names for what is on the chip. */
+
+export const BLOCKS: Record<string, [name: string, what: string]> = {
+  'u_core.u_regs': ['the registers', 'the fifteen numbers the processor can hold in its hands'],
+  'u_core.u_alu': ['the arithmetic unit', 'which adds, subtracts and compares'],
+  'u_core.u_shift': ['the shifter', 'which slides numbers left and right'],
+  'u_core.u_mul': ['the multiplier', 'which does long multiplication, one row per tick, the way you learned at school'],
+  'u_core.u_pc': ['the program counter', 'which remembers which instruction comes next'],
+  'u_core.u_decode': ['the decoder', 'which works out what each instruction is asking for'],
+  'u_core.u_lsu': ['the load and store unit', 'which fetches from memory and puts things back'],
+  'u_core': ['the processor', 'where its parts are joined together'],
+  u_painter: ['the painter', 'which draws rectangles and sprites, one dot per tick'],
+  u_sound: ['the sound maker', 'two beepers and a hiss'],
+  u_timer: ['the timer', 'which keeps the game to sixty beats a second'],
+  u_loader: ['the loader', 'which copied the game out of the cartridge'],
+  u_keys: ['the button reader', 'which listens to the buttons'],
+  u_ram: ['the memory controller', 'which decides who may use the memory next'],
+  pads: ['the pad ring', 'the way in and out'],
+  top: ['the clock and wiring', 'which carry signals from block to block'],
+};
+
+type Kind = [match: RegExp, name: string, rule: string];
+/** Cell names in the foundry's library say what they do, once you can read them. */
+const KINDS: Kind[] = [
+  [/^edf|^df|^sdf/, 'One bit of memory', 'Each time the clock ticks, this flip-flop copies its input and holds on to it until the next tick.'],
+  [/^inv/, 'NOT gate', 'It says the opposite of what it hears.'],
+  [/^clkinv/, 'NOT gate', 'It says the opposite of what it hears.'],
+  [/^clkbuf|^clkdlybuf/, 'Clock repeater', 'It hears the clock and says it again, louder, so that it reaches everywhere at once.'],
+  [/^(dly|buf|ebuf)/, 'Repeater', 'It repeats what it hears, louder, for the next stretch of wire.'],
+  [/^nand2/, 'NAND gate', 'Its output is 0 only when both inputs are 1. You could build the whole chip out of just these.'],
+  [/^nand/, 'NAND gate', 'Its output is 0 only when every input is 1.'],
+  [/^nor/, 'NOR gate', 'Its output is 1 only when every input is 0.'],
+  [/^and/, 'AND gate', 'Its output is 1 only when every input is 1.'],
+  [/^or/, 'OR gate', 'Its output is 1 when any input is 1.'],
+  [/^xnor/, 'Same? gate', 'Its output is 1 when its inputs match.'],
+  [/^xor/, 'Different? gate', 'Its output is 1 when its inputs differ. Adding starts here.'],
+  [/^mux4/, 'Four-way switch', 'Two inputs choose which of the other four gets through.'],
+  [/^mux2/, 'Two-way switch', 'One input chooses which of the other two gets through.'],
+  [/^ha/, 'Half adder', 'It adds two bits: 1 + 1 = 10.'],
+  [/^fa/, 'Full adder', 'It adds three bits and says how many were 1.'],
+  [/^maj/, 'Majority gate', 'Its output goes with the majority of its three inputs. This is how a carry is worked out.'],
+  [/^[ao]\d+/, 'Combined gate', 'Several ANDs and ORs squeezed into one cell, because it is smaller that way.'],
+  [/^conb/, 'Constant', 'It says 1 on one side and 0 on the other, forever.'],
+  [/^diode/, 'Lightning rod', 'It drains away charge that builds up on long wires in the factory. Its work was finished before the chip was.'],
+  [/^(fill|decap)/, 'Reservoir', 'Spare room, used to store a little charge near the gates.'],
+  [/^tap/, 'Anchor', 'It ties the silicon itself to the power supply.'],
+];
+export function cellWords(type: string): { name: string; rule: string } {
+  const t = type.replace(/^sky130_\w+?_sc_hd__/, ''), k = KINDS.find(([m]) => m.test(t));
+  return k ? { name: k[1], rule: k[2] } : { name: 'Cell', rule: '' };
+}
+export function blockOf(chip: Chip, m: number): [string, string] { return BLOCKS[chip.modules[m]] ?? BLOCKS[chip.modules[m]?.split('.')[0]] ?? BLOCKS.top; }
+
+export function size(m: number): string {
+  const f = (v: number, u: string) => `${v >= 10 ? Math.round(v) : Math.round(v * 10) / 10} ${u}`;
+  return m >= 0.0095 ? f(m * 100, 'cm') : m >= 0.95e-3 ? f(m * 1e3, 'mm') : m >= 0.95e-6 ? f(m * 1e6, 'µm') : f(m * 1e9, 'nm');
+}

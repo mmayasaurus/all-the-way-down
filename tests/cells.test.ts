@@ -13,7 +13,8 @@ const used = new Set(chip.cells.map((c) => c.t));
 
 describe('every cell on the chip, simulated from its drawn transistors', () => {
   chip.types.forEach((t, i) => {
-    if (t.sram || !used.has(i) || !Object.keys(t.out).length) return;
+    // The constant cell is just two links of polysilicon to the supply rails: no transistors to simulate.
+    if (t.sram || t.name.includes('__conb_') || !used.has(i) || !Object.keys(t.out).length) return;
     it(t.name, () => {
       const c = byName.get(t.name)!;
       expect(c.fets.length).toBeGreaterThan(0);

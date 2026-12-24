@@ -23,6 +23,7 @@ const NET_BASE = DOUT_BASE + 64;          // one byte per wire
 /** A replacement truth table for a cell somebody has damaged. */
 export interface Fault {
   cell: number;
+  /** which output pin; -1 = what a flip-flop captures, whose table has the old value as an extra last input */
   pin: number;
   /** output for each input combination, index bit i = i-th input pin; 2 = keeps its previous value */
   table: Uint8Array;
@@ -47,6 +48,9 @@ export class GateSim {
   /** flip-flop output nets, for state snapshots */
   readonly stateNets: number[] = [];
   readonly gateCount: number;
+  /** wires that carry the clock */
+  readonly clockNets: Set<number>;
+  readonly sramCells: number[];
 
   readonly chip: Chip;
 
@@ -67,6 +71,8 @@ export class GateSim {
       ty.pins.forEach(([, d], i) => { if (d === 'o' && c.p![i] >= 0) this.stateNets.push(c.p![i]); });
     }
     this.gateCount = chip.cells.length;
+    this.clockNets = clockTree(chip);
+    this.sramCells = chip.cells.flatMap((c, i) => (c.sram ? [i] : []));
   }
 
   static async create(chip: Chip): Promise<GateSim> {
@@ -87,6 +93,10 @@ export class GateSim {
   step(): number { return this.stepFn(); }
   /** Let every wire reach its final value for the current state, without a clock edge. */
   settle(): void { this.settleFn(); }
+
+  /** Everything there is to know about the machine right now, as one block of bytes. */
+  save(): Uint8Array { return new Uint8Array(this.memory.buffer).slice(0, NET_BASE + this.nets.length); }
+  restore(b: Uint8Array): void { new Uint8Array(this.memory.buffer).set(b); }
 
   /** The eight words the memories are currently presenting (two ports x four banks). */
   get douts(): Uint32Array { return new Uint32Array(this.memory.buffer, DOUT_BASE, 8); }
@@ -341,14 +351,18 @@ function emitCommit(g: Gen): Func {
     const outs = ty.pins.flatMap(([p, d], i) => (d === 'o' && c.p![i] >= 0 ? [[p, c.p![i]] as const] : []));
     const q = outs.find(([p]) => ty.out[p] === ff.q)?.[1] ?? -1;
     const qInv = outs.find(([p]) => ty.out[p] !== ff.q)?.[1] ?? -1;
+    const fault = g.faults.get(`${fi}:-1`), was = (): Val => (q >= 0 ? e.wire(q) : e.not(e.wire(qInv)));
+    if (fault) {
+      const ins = ty.pins.flatMap(([p, d], i) => (d === 'i' && p !== ff.clock ? [e.wire(c.p![i])] : []));
+      free.push({ q, qInv, next: e.table(fault, [...ins, was()], q >= 0 ? q : qInv) }); continue;
+    }
     const m = asMux(ff.next);
     if (m && m.a0 === ff.q && typeof m.a1 === 'string') {
       const de = e.wire(pinNet(chip, c, m.s)), key = JSON.stringify(de);
       const f = { q, qInv, next: e.wire(pinNet(chip, c, m.a1)), de };
       (gated.get(key) ?? gated.set(key, []).get(key)!).push(f);
     } else {
-      const old = (): Val => (q >= 0 ? e.wire(q) : e.not(e.wire(qInv)));
-      free.push({ q, qInv, next: e.formula(ff.next, (p) => (p === ff.q ? old() : p === ff.qn ? e.not(old()) : e.wire(pinNet(chip, c, p)))) });
+      free.push({ q, qInv, next: e.formula(ff.next, (p) => (p === ff.q ? was() : p === ff.qn ? e.not(was()) : e.wire(pinNet(chip, c, p)))) });
     }
   }
   const pt = chip.ports, pins = e.tmp();

@@ -27,6 +27,8 @@ export class Cartridge {
     this.lastSck = sck;
     return this.out;
   }
+  save(): number[] { return [this.cmd, this.count, this.lastSck, this.out]; }
+  restore(s: number[]): void { [this.cmd, this.count, this.lastSck, this.out] = s; }
   get bitsRead(): number { return Math.max(0, this.count - 32); }
 }
 
@@ -46,6 +48,9 @@ export class Screen {
   private row = 0;
   /** total pixels ever drawn; handy for "has anything changed?" */
   drawn = 0;
+
+  save(): number[] { return [...this.win, this.nWin, this.col, this.row]; }
+  restore(s: number[]): void { this.win.set(s.slice(0, 3)); [this.nWin, this.col, this.row] = s.slice(3); }
 
   step(op: number, d: number): void {
     if (op === 0) { this.nWin = 0; return; }

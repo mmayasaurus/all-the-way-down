@@ -20,7 +20,7 @@ export class Stage {
 
   constructor(canvasParent: HTMLElement, camera: THREE.Camera) {
     const r = (this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance', antialias: false }));
-    r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
     canvasParent.append(r.domElement);
     this.scene.environment = daylight(r);
     this.sun.position.set(-0.5, 0.9, 1.6); this.scene.add(this.sun);
@@ -69,13 +69,14 @@ export class Stage {
   }
 
   update(rig: Rig): void {
-    const t = Math.min(1, Math.max(0, (Math.log10(rig.dist) - Math.log10(0.014)) / (Math.log10(0.11) - Math.log10(0.014))));
-    this.day = t * t * (3 - 2 * t);
+    // It is morning up at the console, and again in the atom that holds the next one.
+    const ramp = (d: number, a: number, b: number) => { const t = Math.min(1, Math.max(0, Math.log(d / a) / Math.log(b / a))); return t * t * (3 - 2 * t); };
+    this.day = rig.home.s === 1 ? ramp(rig.dist, 0.014, 0.11) : ramp(rig.far, 2.4, 0.75);
     this.sky.material.uniforms.uDay.value = this.day; this.floor.material.uniforms.uDay.value = this.day;
-    rig.place(this.floor, 0, 0, (Z.ground - 0.4) * MM, MM); this.floor.visible = this.day > 0.01;
+    rig.placeHome(this.floor, 0, 0, (Z.ground - 0.4) * MM, MM); this.floor.visible = this.day > 0.01;
     this.sun.intensity = 0.4 + 1.9 * this.day; this.scene.environmentIntensity = 0.30 + 0.42 * this.day;
     this.bloom.strength = 0.5 * (1 - this.day); this.bloom.enabled = this.day < 0.98;
-    this.renderer.toneMappingExposure = 1.1 - 0.18 * this.day;
+    this.renderer.toneMappingExposure = 1.25 - 0.25 * this.day;
   }
   render(): void { this.composer.render(); }
 }
@@ -88,7 +89,7 @@ function daylight(r: THREE.WebGLRenderer): THREE.Texture {
     fragmentShader: 'varying vec3 d; void main(){ vec3 n = normalize(d); vec3 c = mix(vec3(0.30, 0.42, 0.50), vec3(0.86, 0.95, 0.96), smoothstep(-0.5, 0.9, n.y * 0.7 + n.z * 0.5)); gl_FragColor = vec4(c * 0.75, 1.0); }',
   })));
   const panel = (w: number, h: number, x: number, y: number, z: number, c: number, i: number) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
-  panel(5, 9, -11, 8, 7, 0xfff3e0, 5); panel(2.5, 14, 13, 3, 5, 0xe4f4ff, 4); panel(16, 2.4, 0, -9, 9, 0xfff0da, 2.4); panel(3, 3, 3, 13, 5, 0xffffff, 10);
+  panel(5, 9, -11, 8, 7, 0xfff3e0, 5); panel(2.5, 14, 13, 3, 5, 0xe4f4ff, 4); panel(16, 2.4, 0, -9, 9, 0xfff0da, 2.4); panel(3, 3, 3, 13, 5, 0xffffff, 5);
   const t = pm.fromScene(s, 0.02).texture; pm.dispose();
   return t;
 }

@@ -14,3 +14,5 @@ hw/tb/obj.log
 __pycache__/
 hw/out/t*/
 hw/pads/gen/
+hw/out/p*/
+hw/tmp/

@@ -13,6 +13,11 @@ export class Rig {
   yaw = 0;
   /** 0 = straight on, positive = leaning back */
   pitch = 0;
+  /**
+   * Where the everyday world is. Usually the origin, at its real size. But the atom at the very bottom
+   * holds a console a billion times smaller, and near there the everyday world moves in with it.
+   */
+  readonly home = { x: 0, y: 0, z: 0, s: 1 };
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.004, 60);
 
   apply(): void {
@@ -28,6 +33,10 @@ export class Rig {
     o.position.set((x - this.target.x) * s, (y - this.target.y) * s, (z - this.target.z) * s);
     o.scale.setScalar(unit * s);
   }
+  /** The same, for things that belong to the everyday world. */
+  placeHome(o: THREE.Object3D, x: number, y: number, z: number, unit: number): void { const h = this.home; this.place(o, h.x + x * h.s, h.y + y * h.s, h.z + z * h.s, unit * h.s); }
+  /** Distance as the everyday world sees it. */
+  get far(): number { return this.dist / this.home.s; }
   /** Metres per screen pixel at the target. */
   pixel(height: number): number { return (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.dist) / height; }
 

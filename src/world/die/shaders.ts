@@ -22,7 +22,7 @@ vec4 wireState(int net) {
     return vec4(((net - 131072) & 1) == 1 ? 1.0 - v : v, 0.0, 0.0, 0.55);
   }
   if (net == 65535) return vec4(0.0);
-  if (net < 2) return vec4(float(net), 0.0, 0.0, 0.10);
+  if (net < 2) return vec4(float(net), 0.0, 0.0, 0.0);
   return texelFetch(uState, ivec2(net & 511, net >> 9), 0);
 }
 
@@ -51,9 +51,11 @@ vec3 surface(int layer, vec3 n, vec3 v, float z, vec4 st) {
   vec3 c = tint * studio(r) * (metal ? 1.55 : 0.75) + fres * studio(r) * 0.25;
   c += tint * (metal ? 0.055 : 0.13) * (0.6 + 0.4 * n.z);
   float on = st.r * st.a, busy = st.g * st.a;
-  vec3 hot = mix(vec3(1.0, 0.22, 0.05), vec3(1.0, 0.66, 0.28), st.r);
-  c = mix(c, tint * 0.10 + hot * 0.52, on * 0.82);
-  c += hot * (on * on * 0.34 + busy * 1.15) * uGlow;
+  // A live wire goes from ember to gold as its voltage climbs. One that says 0 sits back in the dark.
+  vec3 hot = mix(vec3(1.0, 0.16, 0.04), vec3(1.0, 0.60, 0.20), st.r);
+  c *= mix(1.0, 0.62, st.a * (1.0 - on));
+  c = mix(c, tint * 0.05 + hot * (0.62 + 0.5 * n.z * nv), on * 0.92);
+  c += hot * (on * on * 0.30 + busy * 1.10) * uGlow;
   c = mix(c, vec3(0.35, 1.0, 0.95) * 1.5, st.b);
   return c;
 }
@@ -68,6 +70,7 @@ in uint info;
 uniform mat4 modelViewMatrix, projectionMatrix;
 uniform float uZ[40];          // bottom and top of each layer, in units
 uniform float uShow[20];       // 0..1 how solid each layer is
+uniform float uCutHere;        // everything nearer than this line has been sliced away
 out vec3 vView;
 out float vZ;
 flat out vec3 vFace;
@@ -82,8 +85,10 @@ void main() {
   vShow = show;
   vState = vec4(0.0); vFace = face; vLayer = layer; vEdge = vec4(0.0); vCut = vec4(0.0); vView = vec3(0.0); vZ = 0.0;
   if (show <= 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  vState = wireState(net);
   vec4 r = vec4(rect);
+  if (r.w <= uCutHere) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  r.y = max(r.y, uCutHere);
+  vState = wireState(net);
   vec2 size = r.zw - r.xy;
   vec3 p = vec3(mix(r.x, r.z, corner.x), mix(r.y, r.w, corner.y), mix(uZ[layer * 2], uZ[layer * 2 + 1], corner.z));
   vEdge = vec4(corner.xy * size, (1.0 - corner.xy) * size);

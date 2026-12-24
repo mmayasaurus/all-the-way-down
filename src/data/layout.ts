@@ -22,6 +22,8 @@ export interface CellShape {
   nets: string[];
   shapes: [first: number, count: number];
   fets: [first: number, count: number];
+  /** grids of contacts (pad cells only) */
+  runs?: [first: number, count: number];
   box: [number, number, number, number];
 }
 export interface Block { x: number; y: number; rot: number; cell: number; w: number; h: number; }
@@ -32,6 +34,7 @@ interface Head {
   viaKinds: [layer: number, x0: number, y0: number, x1: number, y1: number][][];
   cells: CellShape[];
   sram: CellShape[];
+  io: CellShape[];
   blocks: Block[];
 }
 
@@ -76,6 +79,8 @@ export class Nodes {
   readonly first: Int32Array;
   readonly map: Int32Array;
   readonly count: number;
+  /** for each pad cell placement, the nodes of its named wires */
+  readonly pad: number[][];
   /** wires that exist in the netlist */
   readonly named: number;
 
@@ -96,5 +101,7 @@ export class Nodes {
       }
     }
     this.count = next;
+    const it = layout.get('ioType'), ic = layout.get('ioCell');
+    this.pad = Array.from(it, (t, i) => { const c = ic[i] >= 0 ? chip.cells[ic[i]].p![0] : -1; return layout.head.io[t].nets.map((n) => (n === 'high' ? 1 : n === 'low' ? 0 : n === 'other' || c < 0 ? 65535 : c)); });
   }
 }

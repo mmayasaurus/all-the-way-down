@@ -1,0 +1,64 @@
+import type { Finder } from '../data/find.ts';
+import type { Layout } from '../data/layout.ts';
+import type { Chip } from '../sim/chip.ts';
+import type { SimFrame } from '../sim/worker.ts';
+import { BUTTONS, DIE, DPAD, MM, SCREEN } from '../world/places.ts';
+import type { Words } from './hud.ts';
+import { blockOf, cellWords, size } from './words.ts';
+
+/** What to say about whatever is in view. */
+
+export interface View {
+  width: number; dist: number; target: { x: number; y: number }; chip: Chip; layout: Layout; find: Finder; inst: number; volts: Float32Array; last: SimFrame;
+  spot: readonly [number, number]; broken: number;
+}
+let transistors = 0;
+export function countTransistors(layout: Layout): number {
+  if (transistors) return transistors;
+  const it = layout.get('instType'), st = layout.get('sramType');
+  for (let i = 0; i < it.length; i++) { const k = layout.head.cells[it[i]]; if (!/decap|fill/.test(k.name)) transistors += k.fets[1]; }
+  for (let i = 0; i < st.length; i++) transistors += layout.head.sram[st[i]].fets[1] * layout.head.blocks.length;
+  return transistors;
+}
+const near = (t: { x: number; y: number }, x: number, y: number, r: number) => Math.hypot(t.x / MM - x, t.y / MM - y) < r;
+const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+export function describe(v: View): Words {
+  const { width: w, target: t, chip, last } = v;
+  if (last.halted) return { title: 'The processor has given up', body: 'It hit an instruction that makes no sense and stopped. Mend what you broke, or start the game again.' };
+  if (w > 0.11) return { title: 'A game console made of 1s and 0s', body: `The plastic is pretend. The chip is not: it is a finished design, drawn for a real factory, and its ${Math.round(countTransistors(v.layout) / 1000)},000 transistors are running this game right now.` };
+  if (w > 0.017) {
+    if (Math.abs(t.x / MM - SCREEN.x) < SCREEN.size / 2 && Math.abs(t.y / MM - SCREEN.y) < SCREEN.size / 2 && w < 0.06) return { title: 'The screen', body: 'It has 128 rows of 128 dots, and no memory for a second copy. The chip paints each dot as it goes.' };
+    if (near(t, DPAD.x, DPAD.y, 14) && w < 0.05) return { title: 'Four switches', body: 'Press one and a wire goes from 0 to 1. That is all a button does.' };
+    if (near(t, BUTTONS.x, BUTTONS.y, 14) && w < 0.05) return { title: 'Two more switches', body: 'Press one and a wire goes from 0 to 1. That is all a button does.' };
+    return { title: 'The circuit board', body: 'Lit copper is a wire that is saying 1. One bundle runs up to the screen, another to the cartridge. They all meet at the chip.' };
+  }
+  const onChip = Math.abs(t.x - DIE.x) < 13 * MM && Math.abs(t.y - DIE.y) < 13 * MM;
+  if (w > 2.6e-3) {
+    if (Math.abs(t.x / MM - SCREEN.x) < SCREEN.size / 2 && Math.abs(t.y / MM - SCREEN.y) < SCREEN.size / 2) return { title: 'One dot is three lights', body: 'Red, green and blue strips. Yellow is just red and green, too close together to tell apart.' };
+    if (onChip) return { title: 'Everything happens in there', body: 'The dark square behind the window is the whole computer. Forty gold wires, each a third as thick as a hair, connect it to the world.' };
+    return { title: 'Copper and glass', body: `You are looking at ${size(w)} of circuit board.` };
+  }
+  const [x, y] = v.spot, W = v.layout.w, H = v.layout.h, inside = x > 0 && y > 0 && x < W && y < H;
+  if (!inside && w > 1e-4) return { title: onChip ? 'The edge of the chip' : 'The circuit board', body: onChip ? 'A gold floor, and the gold wires that tie the chip to its package.' : `You are looking at ${size(w)} of it.` };
+  if (w > 7e-4) return { title: 'The whole computer', body: `Everything the console does happens on this square, about 2 mm wide. The four big blocks are its memory, all 8 kilobytes of it. The glittering part between them is where it thinks.` };
+  const mem = v.find.memoryAt(x, y);
+  if (mem >= 0 && w > 1.2e-6) {
+    if (w > 5e-5) return { title: 'Memory', body: 'Two kilobytes in this block: 16,384 cells in rows and columns, each holding one bit. The game, its score and its variables all live here.' };
+    return { title: 'One bit, held in a loop', body: 'Each cell is two gates, each telling the other what to say. Whatever they agree on, they keep on agreeing, until someone pushes hard enough to change their minds.' };
+  }
+  const c = v.inst >= 0 ? v.find.chipCell(v.inst) : undefined, block = c ? blockOf(chip, c.m) : undefined;
+  if (w > 3e-5) {
+    if (x < 42000 || y < 42000 || x > W - 42000 || y > H - 42000) return { title: 'A landing pad', body: 'The big square is where a gold wire is welded on. Everything around it is protection, so that a spark from your finger does not reach the tiny parts inside.' };
+    return { title: 'Five storeys of wire', body: `Bright wires say 1, dark wires say 0, and the ones that flicker are changing as you watch. ${cap(near2(v))} is below.` };
+  }
+  if (!c || !block) return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };
+  const cw = cellWords(chip.types[c.t].name);
+  if (w > 1.5e-6) return { title: cw.name, body: `${cw.rule} This one belongs to ${block[0]}, ${block[1]}.` };
+  if (w > 1.2e-7) return { title: 'A switch with no moving parts', body: 'The bar across the middle is the gate. Charge it, and electrons can cross underneath it. Discharge it, and they cannot. Everything above you is made of this.' };
+  return { title: 'Silicon', body: 'Every ball is one atom. This is the bottom: there is nothing smaller here to break.' };
+}
+function near2(v: View): string {
+  const i = v.find.cellsNear(v.spot[0], v.spot[1], 2500).find((k) => v.find.chipCell(k)), c = i === undefined ? undefined : v.find.chipCell(i);
+  return c ? blockOf(v.chip, c.m)[0] : 'bare silicon';
+}

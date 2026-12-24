@@ -4,7 +4,10 @@ import type { Rig } from './rig.ts';
 
 /** Moving around: scroll or pinch to sink towards whatever is under the pointer, drag to slide, twist to turn. */
 
-export const MIN_DIST = 0.9e-9, MAX_DIST = 0.62;
+/** How much smaller the console inside the atom is. */
+export const SHRINK = 1e-9;
+/** Beyond these, the view is handed over to the other console. The two look the same at that point. */
+const LOW = 0.47e-9, HIGH = 0.52;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Values that change with depth, given as [distance in metres, value] pairs. */
@@ -17,16 +20,24 @@ export function along(d: number, pts: readonly (readonly [number, number])[]): n
   return pts[pts.length - 1][1];
 }
 /** How far the camera leans back at each depth. */
-export const LEAN = [[1e-9, 0.5], [2e-8, 0.75], [1e-6, 0.95], [1e-5, 0.85], [1e-4, 0.72], [6e-4, 0.62], [3e-3, 0.42], [2e-2, 0.2], [0.15, 0.3], [0.45, 0.42]] as const;
+export const LEAN = [[0.6e-9, 0.42], [3e-9, 1.05], [2e-8, 1.2], [5e-7, 1.18], [1.6e-6, 1.02], [1e-5, 0.85], [1e-4, 0.72], [6e-4, 0.62], [3e-3, 0.42], [2e-2, 0.2], [0.15, 0.3], [0.45, 0.42]] as const;
 
 const um = 1e-6;
+/** Top of the silicon, in micrometres above the bottom of the drawing. */
+export const SURFACE = STACK.nsd[0] + STACK.nsd[1];
 /** The height inside the chip that we are heading for: wires first, then the transistors underneath. */
-const FOCUS = [[1e-9, STACK.nsd[0] + 0.1], [6e-7, 0.33], [2.5e-6, 0.5], [8e-6, 1.4], [2e-5, 2.4], [4e-5, 4], [9e-5, 5.4]] as const;
+const FOCUS = [[4e-9, SURFACE - 0.0015], [6e-8, SURFACE - 0.002], [6e-7, SURFACE + 0.03], [2.5e-6, 0.5], [8e-6, 1.4], [2e-5, 2.4], [4e-5, 4], [9e-5, 5.4]] as const;
 
 export class Dive {
   private readonly rig: Rig;
   /** where the zoom is heading; the camera eases after it */
   goal = 0.42;
+  /** something small worth ending up at, near this point */
+  magnet: ((x: number, y: number) => { x: number; y: number } | undefined) | undefined;
+  /** the atom at the bottom: metres */
+  site = { x: DIE.x, y: DIE.y, z: DIE.z + (SURFACE - 0.0015) * 1e-6 };
+  /** called when the view passes from one console to the next: +1 downwards, -1 upwards */
+  looped: ((way: 1 | -1) => void) | undefined;
   leanBy = 0;
   turnBy = 0;
   private vx = 0;
@@ -40,6 +51,7 @@ export class Dive {
   /** What solid thing is under this screen point? */
   under(nx: number, ny: number): { x: number; y: number; z: number } {
     const { rig } = this, d = rig.dist, inSquare = (h: { x: number; y: number }, cx: number, cy: number, r: number) => Math.abs(h.x - cx) < r && Math.abs(h.y - cy) < r;
+    if (d < 3e-9) return this.site;
     if (d < 2e-3) { const z = DIE.z + this.dieFocus(d); const h = rig.hit(nx, ny, z) ?? rig.target; return { x: h.x, y: h.y, z }; }
     const front = rig.hit(nx, ny, Z.front * MM);
     if (d > 0.045 && front && inSquare(front, BUTTONS.x * MM, BUTTONS.y * MM, 13 * MM)) return { ...front, z: Z.front * MM };
@@ -56,10 +68,15 @@ export class Dive {
   get onDie(): boolean { const { target: t } = this.rig; return Math.abs(t.x - DIE.x) < this.half[0] * 1.02 && Math.abs(t.y - DIE.y) < this.half[1] * 1.02; }
 
   zoom(factor: number, nx: number, ny: number): void {
-    this.goal = Math.min(MAX_DIST, Math.max(MIN_DIST, this.goal * factor));
-    this.anchor = { nx, ny };
+    this.goal *= factor;
+    const slack = this.goal / this.rig.dist; if (slack < 0.02 || slack > 50) this.goal = this.rig.dist * (slack < 1 ? 0.02 : 50);
+    this.anchor = { nx, ny }; this.goto = undefined;
   }
+  /** Forget the pointer and head for a place instead. */
+  aim(at: { x: number; y: number } | undefined): void { this.anchor = undefined; this.goto = at; }
+  private goto: { x: number; y: number } | undefined;
   pan(dx: number, dy: number, height: number): void {
+    this.goto = undefined;
     const k = this.rig.pixel(height), c = Math.cos(this.rig.yaw), s = Math.sin(this.rig.yaw), y = dy / Math.max(0.35, Math.cos(this.rig.pitch));
     this.vx = 0; this.vy = 0;
     this.move(-(dx * c - y * s) * k, (dx * s + y * c) * k);
@@ -72,6 +89,7 @@ export class Dive {
     const next = Math.exp(lerp(Math.log(old), Math.log(this.goal), k));
     if (Math.abs(next / old - 1) > 1e-5) {
       const f = next / old, a = this.anchor ?? { nx: 0, ny: 0 }, h = this.under(a.nx, a.ny);
+      if (f < 1 && next < 3e-5) { const m = this.magnet?.(h.x, h.y), k = 1 - along(next, [[3e-6, 0], [3e-5, 1]]); if (m) { h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; } }
       if (f < 1) { rig.target.x += (h.x - rig.target.x) * (1 - f); rig.target.y += (h.y - rig.target.y) * (1 - f); rig.target.z += (h.z - rig.target.z) * (1 - f); }
       else {
         // Coming back up, drift towards the middle of whatever contains us.
@@ -81,12 +99,22 @@ export class Dive {
       }
       rig.dist = next;
     }
-    if (rig.dist < 1.2e-3) { const z = DIE.z + this.dieFocus(rig.dist); rig.target.z += (z - rig.target.z) * Math.min(1, dt * 10); }
+    if (this.goto) { const g = 1 - Math.exp(-dt * 5); rig.target.x += (this.goto.x - rig.target.x) * g; rig.target.y += (this.goto.y - rig.target.y) * g; if (Math.hypot(this.goto.x - rig.target.x, this.goto.y - rig.target.y) < rig.dist * 1e-3) this.goto = undefined; }
+    if (rig.dist < 3e-9 && rig.dist > LOW) { const g = Math.min(1, dt * 7), t = rig.target; t.x += (this.site.x - t.x) * g; t.y += (this.site.y - t.y) * g; t.z += (this.site.z - t.z) * g; }
+    else if (rig.dist < 1.2e-3) { const z = DIE.z + this.dieFocus(rig.dist); rig.target.z += (z - rig.target.z) * Math.min(1, dt * 10); }
     if (Math.abs(this.vx) + Math.abs(this.vy) > rig.dist * 1e-5) { this.move(this.vx, this.vy); const e = Math.exp(-dt * 5); this.vx *= e; this.vy *= e; }
+    // Out of one console and into the next.
+    if (rig.dist < LOW || rig.dist > HIGH) {
+      const down = rig.dist < LOW, t = rig.target, o = this.site, k = down ? 1 / SHRINK : SHRINK;
+      if (down) { t.x = (t.x - o.x) * k; t.y = (t.y - o.y) * k; t.z = (t.z - o.z) * k; } else { t.x = o.x + t.x * k; t.y = o.y + t.y * k; t.z = o.z + t.z * k; }
+      rig.dist *= k; this.goal *= k; this.vx = this.vy = 0; this.goto = undefined; this.looped?.(down ? 1 : -1);
+    }
+    if (rig.dist < 1e-7) Object.assign(rig.home, this.site, { s: SHRINK }); else Object.assign(rig.home, { x: 0, y: 0, z: 0, s: 1 });
+
     // Keep hold of something.
     const lim = rig.dist > 0.03 ? 0.1 : rig.dist > 1.2e-3 ? 0.08 : 0, t = rig.target;
     if (lim) { t.x = Math.min(lim, Math.max(-lim, t.x)); t.y = Math.min(lim, Math.max(-lim, t.y)); }
     else if (this.onDie || rig.dist < 6e-4) { t.x = Math.min(DIE.x + this.half[0], Math.max(DIE.x - this.half[0], t.x)); t.y = Math.min(DIE.y + this.half[1], Math.max(DIE.y - this.half[1], t.y)); }
-    rig.pitch = Math.min(1.35, Math.max(-0.2, along(rig.dist, LEAN) + this.leanBy)); rig.yaw = this.turnBy;
+    rig.pitch = Math.min(1.42, Math.max(-0.2, along(rig.dist, LEAN) + this.leanBy)); rig.yaw = this.turnBy;
   }
 }

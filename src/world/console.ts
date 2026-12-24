@@ -157,14 +157,14 @@ export class Handheld {
     const [cx, cy] = PCB.chip, g = new THREE.Group(); g.position.set(cx, cy, 0); this.group.add(g);
     const base = Z.boardTop + 0.25, top = Z.chipTop, floor = Z.dieTop - 0.06;
     const ceramic = new THREE.MeshPhysicalMaterial({ color: 0x5c4460, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5 });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xffc766, metalness: 1, roughness: 0.24, envMapIntensity: 1.3 });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc766, metalness: 1, roughness: 0.34, envMapIntensity: 1.1 }), floorGold = new THREE.MeshStandardMaterial({ color: 0xc98f3e, metalness: 1, roughness: 0.62, envMapIntensity: 0.7 });
     const R = 4.6;                                              // the window
     this.add(slab(rounded(24, 24, 1.2), floor - 0.2 - base, 0), ceramic, 0, 0, base, g);
     const lid = rounded(24, 24, 1.2); lid.holes.push(circle(0, 0, R));
     this.add(slab(lid, top - floor + 0.05, 0.12, 2, 64), ceramic, 0, 0, floor - 0.2, g);
     const rim = new THREE.Shape(); rim.absarc(0, 0, R + 1.15, 0, Math.PI * 2, false); rim.holes.push(circle(0, 0, R - 0.02));
     this.add(slab(rim, 0.12, 0.05, 2, 72), gold, 0, 0, top - 0.02, g);
-    this.add(new THREE.CircleGeometry(R + 0.6, 64), gold, 0, 0, floor - 0.13, g);   // the die sits on a gold floor
+    this.add(new THREE.CircleGeometry(R + 0.6, 64), floorGold, 0, 0, floor - 0.13, g);   // the die sits on a gold floor
     const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.02, transparent: true, opacity: 0.10, clearcoat: 1, clearcoatRoughness: 0, depthWrite: false });
     this.shellMats.push({ m: glass, o: 0.10 });
     const win = this.add(new THREE.CircleGeometry(R, 64), glass, 0, 0, top - 0.25, g); win.renderOrder = 20;
@@ -207,8 +207,8 @@ export class Handheld {
     const flex = this.add(new THREE.BoxGeometry(26, 6, 0.25), new THREE.MeshStandardMaterial({ color: 0xc88a2e, roughness: 0.45 }), 0, 7.6, Z.boardTop + 0.9); flex.rotation.x = 0.35;
     this.add(new THREE.BoxGeometry(27, 3, 1.5), new THREE.MeshStandardMaterial({ color: 0xe8e6df, roughness: 0.6 }), 0, 6.2, Z.boardTop + 0.7);
     this.add(new THREE.PlaneGeometry(s, s), this.screenMat, SCREEN.x, SCREEN.y, Z.screen);
-    const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.07, roughness: 0.03, clearcoat: 1, clearcoatRoughness: 0.02, depthWrite: false });
-    this.shellMats.push({ m: glass, o: 0.07 });
+    const glass = new THREE.MeshPhysicalMaterial({ color: 0x9fd8d0, transparent: true, opacity: 0.05, roughness: 0.03, envMapIntensity: 0.35, specularIntensity: 0.5, depthWrite: false });
+    this.shellMats.push({ m: glass, o: 0.05 });
     const g = this.add(slab(rounded(s + 8.6, s + 8.6, 4.8, SCREEN.x, SCREEN.y), 0.5, 0.2), glass, 0, 0, Z.front + 0.3, this.shell); g.renderOrder = 31;
   }
 

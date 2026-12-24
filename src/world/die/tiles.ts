@@ -57,6 +57,7 @@ export class Tiler {
   private readonly vias: Buckets;
   private readonly srams: Buckets[];
   private readonly out = Array.from({ length: GROUPS }, () => new Grow());
+  private readonly pads: Buckets;
   /** for each memory block placement: which bit it stores, or -1 */
   readonly bitOf: Int32Array;
 
@@ -68,6 +69,9 @@ export class Tiler {
     this.cells = new Buckets(nt, ia.length / 2, (i, add) => add(at(ia[i * 2], ia[i * 2 + 1])));
     this.vias = new Buckets(nt, va.length / 2, (i, add) => add(at(va[i * 2], va[i * 2 + 1])));
     this.wires = new Buckets(nt, wb.length / 4, (i, add) => this.cover(wb[i * 4], wb[i * 4 + 1], wb[i * 4 + 2], wb[i * 4 + 3], add));
+
+    const pt = layout.get('ioType'), pa = layout.get('ioAt'), pr = layout.get('ioRot');
+    this.pads = new Buckets(nt, pt.length, (i, add) => { const k = layout.head.io[pt[i]].box, a = turn(pr[i], k[0] / 5, k[1] / 5), b = turn(pr[i], k[2] / 5, k[3] / 5); this.cover(pa[i * 2] + Math.min(a[0], b[0]), pa[i * 2 + 1] + Math.min(a[1], b[1]), pa[i * 2] + Math.max(a[0], b[0]), pa[i * 2 + 1] + Math.max(a[1], b[1]), add); });
 
     // The memory's cells are small, but a few of its shapes run right across it.
     const st = layout.get('sramType'), sa = layout.get('sramAt'), sr = layout.get('sramRot'), kinds = layout.head.sram, big = 2 * TILE;
@@ -115,6 +119,24 @@ export class Tiler {
     for (const i of this.wires.in(t)) clip(wl[i], wn[i], wb[i * 4], wb[i * 4 + 1], wb[i * 4 + 2], wb[i * 4 + 3]);
     const vk = L.get('viaKind'), va = L.get('viaAt'), vn = L.get('viaNet');
     for (const i of this.vias.in(t)) for (const [l, x0, y0, x1, y1] of L.head.viaKinds[vk[i]]) put(l, vn[i], va[i * 2] + x0, va[i * 2 + 1] + y0, va[i * 2] + x1, va[i * 2 + 1] + y1);
+
+    const pb = L.get('ioBox'), pl = L.get('ioLayer'), pn = L.get('ioNet'), pt = L.get('ioType'), pa = L.get('ioAt'), pr = L.get('ioRot'), run = L.get('ioRun');
+    for (const i of this.pads.in(t)) {
+      const k = L.head.io[pt[i]], x = pa[i * 2], y = pa[i * 2 + 1], r = pr[i], nets = nodes.pad[i];
+      for (let s = k.shapes[0], e = s + k.shapes[1]; s < e; s++) {
+        const [ax, ay] = turn(r, pb[s * 4], pb[s * 4 + 1]), [bx, by] = turn(r, pb[s * 4 + 2], pb[s * 4 + 3]);
+        clip(pl[s], nets[pn[s]], x + Math.min(ax, bx), y + Math.min(ay, by), x + Math.max(ax, bx), y + Math.max(ay, by));
+      }
+      for (let s = k.runs![0], e = s + k.runs![1]; s < e; s++) {
+        const o = s * 10, w = run[o + 4], h = run[o + 5], nx = run[o + 6], dx = run[o + 7], ny = run[o + 8], dy = run[o + 9];
+        const c0 = turn(r, run[o + 2], run[o + 3]), c1 = turn(r, run[o + 2] + dx * (nx - 1) + w, run[o + 3] + dy * (ny - 1) + h);
+        if (x + Math.max(c0[0], c1[0]) < ox || x + Math.min(c0[0], c1[0]) > ox + TILE || y + Math.max(c0[1], c1[1]) < oy || y + Math.min(c0[1], c1[1]) > oy + TILE) continue;
+        for (let v = 0; v < ny; v++) for (let u = 0; u < nx; u++) {
+          const [ax, ay] = turn(r, run[o + 2] + dx * u, run[o + 3] + dy * v), [bx, by] = turn(r, run[o + 2] + dx * u + w, run[o + 3] + dy * v + h), X = x + Math.min(ax, bx), Y = y + Math.min(ay, by);
+          if (X >= ox && X < ox + TILE && Y >= oy && Y < oy + TILE) put(run[o], nets[run[o + 1]], X, Y, x + Math.max(ax, bx), y + Math.max(ay, by));
+        }
+      }
+    }
 
     const sb = L.get('sramBox'), sl = L.get('sramLayer'), sn = L.get('sramNet'), st = L.get('sramType'), sa = L.get('sramAt'), sr = L.get('sramRot');
     L.head.blocks.forEach((b, bi) => {

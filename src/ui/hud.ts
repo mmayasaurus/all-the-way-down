@@ -1,0 +1,109 @@
+import './style.css';
+import type { SimFrame } from '../sim/worker.ts';
+
+/** The words and controls around the edges. */
+
+const SVG = 'http://www.w3.org/2000/svg';
+/** Seen from above, swimming down. Legs are separate so that they can paddle. */
+export const TURTLE = `<svg viewBox="-16 -16 32 32" aria-hidden="true"><g class="legs" fill="#7fcf6a" stroke="#1c4a35" stroke-width="1.1">
+<ellipse class="l1" cx="-8.5" cy="7" rx="5" ry="2.6" transform="rotate(40 -8.5 7)"/><ellipse class="l2" cx="8.5" cy="7" rx="5" ry="2.6" transform="rotate(-40 8.5 7)"/>
+<ellipse class="l3" cx="-7.4" cy="-7.6" rx="3.8" ry="2.2" transform="rotate(-38 -7.4 -7.6)"/><ellipse class="l4" cx="7.4" cy="-7.6" rx="3.8" ry="2.2" transform="rotate(38 7.4 -7.6)"/></g>
+<path d="M-1.2 -10 L0 -13.4 L1.2 -10z" fill="#7fcf6a" stroke="#1c4a35"/><ellipse cx="0" cy="11.4" rx="3.5" ry="3.9" fill="#7fcf6a" stroke="#1c4a35" stroke-width="1.1"/>
+<circle cx="-1.5" cy="12.8" r=".75" fill="#12261c"/><circle cx="1.5" cy="12.8" r=".75" fill="#12261c"/>
+<ellipse cx="0" cy="0" rx="8.6" ry="9.8" fill="#2f8f7e" stroke="#14433a" stroke-width="1.2"/><path d="M0 -4.6L4 -2.2V2.6L0 5L-4 2.6V-2.2z" fill="#f7b63f" stroke="#14433a" stroke-width="1"/>
+<path d="M0 -4.6V-9.6M4 -2.2L8 -4.4M4 2.6L8 4.6M0 5V9.7M-4 2.6L-8 4.6M-4 -2.2L-8 -4.4" stroke="#14433a" stroke-width="1" fill="none"/></svg>`;
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
+
+export interface Words { title: string; body: string; }
+export interface Mark { width: number; label: string; }
+/** Things of about the size you are looking at. `width` is how much fits across the view, in metres. */
+export const MARKS: Mark[] = [
+  { width: 0.1, label: '10 cm' }, { width: 1e-2, label: '1 cm' }, { width: 1e-3, label: '1 mm' }, { width: 1e-4, label: '100 µm' }, { width: 1e-5, label: '10 µm' },
+  { width: 1e-6, label: '1 µm' }, { width: 1e-7, label: '100 nm' }, { width: 1e-8, label: '10 nm' }, { width: 1e-9, label: '1 nm' }];
+const TOP = Math.log10(0.4), BOTTOM = Math.log10(5e-10);
+
+export interface HudHooks { fly(width: number): void; home(): void; tool(name: string, on: boolean): void; pause(): void; step(): void; }
+
+export class Hud {
+  readonly root = el('div', 'hud');
+  readonly tools = new Map<string, HTMLButtonElement>();
+  private readonly name = el('h1', 'name', 'All the way down');
+  private readonly words = el('div', 'words');
+  private readonly title = el('h2', '');
+  private readonly body = el('p', '');
+  private readonly paceText = el('span', '');
+  private readonly pauseBtn = el('button', '', 'Pause');
+  private readonly stepBtn = el('button', '', 'One tick');
+  private readonly marks: [Mark, HTMLButtonElement][] = [];
+  private readonly turtle = el('div', 'turtle', TURTLE);
+  private readonly mini = el('button', 'mini');
+  private readonly miniText = el('span', '', 'Back to the top');
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly image = new ImageData(128, 128);
+  private readonly hintEl = el('div', 'hint');
+  readonly tag = el('div', 'tag');
+  private next: Words = { title: '', body: '' };
+  private shown = '';
+  private since = 0;
+  private paddle = 0;
+  private wasAt = 0;
+
+  constructor(parent: HTMLElement, hooks: HudHooks) {
+    this.name.style.margin = '0';
+    const tools = el('div', 'tools');
+    for (const [id, label, toggle] of [['games', 'Games', true], ['break', 'Break', true], ['code', 'Code', true], ['sound', 'Sound', true], ['tour', 'Tour', true]] as const) {
+      const b = el('button', id, label); if (toggle) b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; this.press(id, on); hooks.tool(id, on); });
+      this.tools.set(id, b); tools.append(b);
+    }
+    const cap = el('div', 'caption'), pace = el('div', 'pace');
+    this.pauseBtn.addEventListener('click', () => hooks.pause()); this.stepBtn.addEventListener('click', () => hooks.step());
+    pace.append(this.paceText, this.pauseBtn, this.stepBtn); this.stepBtn.hidden = true;
+    this.words.append(this.title, this.body); cap.append(this.words, pace);
+    cap.setAttribute('aria-live', 'polite');
+    const gauge = el('nav', 'gauge'); gauge.setAttribute('aria-label', 'Depth'); gauge.append(el('div', 'rail'));
+    for (const m of MARKS) { const b = el('button', 'mark', m.label); b.style.top = `${this.at(m.width) * 100}%`; b.addEventListener('click', () => hooks.fly(m.width)); gauge.append(b); this.marks.push([m, b]); }
+    gauge.append(this.turtle);
+    const c = el('canvas', ''); c.width = c.height = 128; this.ctx = c.getContext('2d')!;
+    this.mini.append(c, this.miniText); this.mini.addEventListener('click', () => hooks.home()); this.mini.title = 'Go back up';
+    this.root.append(el('div', 'shade'), this.name, tools, cap, gauge, this.mini, this.hintEl, this.tag); this.hintEl.classList.add('off');
+    parent.append(this.root); void SVG;
+  }
+  private at(width: number): number { return (TOP - Math.log10(width)) / (TOP - BOTTOM); }
+
+  press(id: string, on: boolean): void { this.tools.get(id)?.setAttribute('aria-pressed', String(on)); }
+  hint(text: string | undefined): void { if (text) this.hintEl.textContent = text; this.hintEl.classList.toggle('off', !text); }
+  say(w: Words): void { this.next = w; }
+
+  update(now: number, width: number, day: number, pace: string, paused: boolean): void {
+    const s = document.documentElement.style, d = Math.round(day * 50) / 50, deep = Math.min(1, Math.max(0, (TOP - Math.log10(width)) / 4.6));
+    s.setProperty('--day', String(d)); s.setProperty('--casual', String(Math.round((1 - deep) * 20) / 20)); s.setProperty('--mono', String(Math.round(Math.max(0, deep - 0.55) * 22) / 20));
+    this.name.style.opacity = width > 0.05 ? '1' : '0.0';
+    const at = Math.min(1, Math.max(0, this.at(width))); this.turtle.style.top = `${at * 100}%`;
+    const v = at - this.wasAt; this.wasAt = at; this.paddle += Math.min(0.5, Math.abs(v) * 90) + 0.012;
+    const swing = Math.sin(this.paddle) * 24, legs = this.turtle.querySelectorAll('ellipse');
+    [[40, -8.5, 7], [-40, 8.5, 7], [-38, -7.4, -7.6], [38, 7.4, -7.6]].forEach(([a, x, y], i) => legs[i].setAttribute('transform', `rotate(${a + (i % 2 ? -1 : 1) * swing * (i < 2 ? 1 : -0.7)} ${x} ${y})`));
+    this.turtle.style.transform = v < -1e-4 ? 'rotate(180deg)' : 'none';
+    for (const [m, b] of this.marks) b.classList.toggle('here', Math.abs(Math.log10(m.width / width)) < 0.5);
+    if (this.paceText.textContent !== pace) this.paceText.textContent = pace;
+    this.pauseBtn.textContent = paused ? 'Play' : 'Pause'; this.stepBtn.hidden = !paused;
+    const key = this.next.title + this.next.body;
+    if (key !== this.shown && now - this.since > 420) {
+      const first = !this.shown; this.shown = key; this.since = now; const w = this.next; this.words.classList.add('off');
+      setTimeout(() => { this.title.textContent = w.title; this.body.textContent = w.body; this.words.classList.remove('off'); }, first ? 0 : 200);
+    }
+  }
+  /** The small copy of the game, for when the real screen is out of sight. */
+  screen(f: SimFrame, on: boolean): void {
+    this.mini.classList.toggle('on', on); if (!on) return;
+    const d = new Uint32Array(this.image.data.buffer), pal = Array.from(f.palette, (c) => 0xff000000 | (c & 15) * 17 << 16 | (c >> 4 & 15) * 17 << 8 | (c >> 8) * 17);
+    for (let i = 0; i < d.length; i++) d[i] = pal[f.px[i]];
+    this.ctx.putImageData(this.image, 0, 0);
+  }
+  label(html: string | undefined, x = 0, y = 0): void {
+    this.tag.classList.toggle('on', !!html); if (!html) return;
+    if (this.tag.innerHTML !== html) this.tag.innerHTML = html;
+    const w = this.tag.offsetWidth; this.tag.style.transform = `translate(${Math.round(Math.min(innerWidth - w - 8, Math.max(8, x)))}px, ${Math.round(Math.min(innerHeight - 40, y))}px)`;
+  }
+}
