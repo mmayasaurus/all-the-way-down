@@ -1,4 +1,5 @@
 // node scripts/film.ts loop|tour out.mp4 [WxH] [first second] [last second] : film the page one frame at a time.
+// node scripts/film.ts loop out.png WxH 0.5,4.2,... : only the pictures at those moments, as out-0.png and so on.
 // The page's clock is replaced, and the simulator is told to work out exactly one frame, so nothing is ever dropped.
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
@@ -52,8 +53,15 @@ await page.evaluate(({ scene, SPEED, LINES }) => {
 }, { scene, SPEED, LINES });
 
 if (scene === 'tour') await page.evaluate(() => { (window as any).hud.click('tour'); });
-const total = scene === 'loop' ? Math.round(await page.evaluate(() => (window as any).length) * FPS) : Infinity, first = Math.round(Number(from) * FPS), end = Math.min(total, Math.round(Number(to) * FPS));
+const total = scene === 'loop' ? Math.round(await page.evaluate(() => (window as any).length) * FPS) : Infinity, first = Math.round((Number(from) || 0) * FPS), end = Math.min(total, Math.round(Number(to) * FPS));
 process.stdout.write(`${scene}: ${total} frames\n`);
+if (out.endsWith('.png')) {
+  for (const [i, t] of from.split(',').map(Number).entries()) {
+    for (let k = 90; k >= 0; k--) { await page.evaluate((t) => (window as any).at(t), Math.max(0, t - k / FPS)); await page.evaluate((dt) => (window as any).advance(dt), STEP / 1000); await page.clock.runFor(STEP); }
+    await new Promise((r) => setTimeout(r, 300)); await page.screenshot({ path: out.replace('.png', `-${i}.png`) });
+  }
+  await browser.close(); process.exit(0);
+}
 const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=${w}:${h}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
 const t0 = Date.now(); let n = 0, started = false, ended = 0;
 for (let i = scene === 'loop' ? Math.max(0, first - 40) : 0; i < end + (scene === 'loop' && end === total ? BLEND : 0); i++) {

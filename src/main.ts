@@ -248,7 +248,7 @@ async function start() {
   let then = performance.now();
   const loop = (now: number) => {
     const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if (now > 6000 && !document.hidden && sharpness.frame(real)) size();
-    slide(dt); sway(now); dive.update(dt); rig.apply(); stage.update(rig); focus();
+    slide(dt); sway(now); hands.walk(dt); dive.update(dt); rig.apply(); stage.update(rig); focus();
     if (hands.bits !== sentKeys) { sentKeys = hands.bits; send({ t: 'keys', bits: sentKeys }); }
     const hz = pace(), inside = rig.home.s !== 1;
 

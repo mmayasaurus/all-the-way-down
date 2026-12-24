@@ -16,6 +16,8 @@ export interface HandsHooks {
 }
 /** keyboard key -> bit of the console's buttons */
 const MAP: Record<string, number> = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, ArrowDown: 8, z: 16, x: 32, ' ': 16, Enter: 64, Shift: 128 };
+/** Keys that slide the view: right and down, in screen heights a second. */
+const WALK: Record<string, [number, number]> = { w: [0, 0.7], a: [0.7, 0], s: [0, -0.7], d: [-0.7, 0] };
 /** Further away than this you are turning a toy in your hands; nearer, you are sliding a map around. */
 const TOY = 0.13;
 
@@ -25,6 +27,7 @@ export class Hands {
   private keys = 0;
   /** physical keys that are down -> the button they stand for, or 0 for rewinding */
   private readonly pressed = new Map<string, number>();
+  private readonly walking = new Map<string, [number, number]>();
   /** fingers on the console's own buttons, and which */
   private readonly pads = new Map<number, number>();
   private readonly touches = new Map<number, PointerEvent>();
@@ -46,7 +49,7 @@ export class Hands {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
-    window.addEventListener('blur', () => { this.keys = 0; this.pressed.clear(); this.pads.clear(); hooks.rewind(false); });
+    window.addEventListener('blur', () => { this.keys = 0; this.pressed.clear(); this.walking.clear(); this.pads.clear(); hooks.rewind(false); });
   }
 
   /** A game controller, if one is plugged in: its standard buttons and left stick. */
@@ -58,6 +61,12 @@ export class Hands {
       const [x = 0, y = 0] = g.axes; b |= (x < -0.5 ? 1 : 0) | (x > 0.5 ? 2 : 0) | (y < -0.5 ? 4 : 0) | (y > 0.5 ? 8 : 0);
     }
     return b;
+  }
+  /** Slide or turn the view while W, A, S or D is held. */
+  walk(dt: number): void {
+    let x = 0, y = 0; for (const [dx, dy] of this.walking.values()) { x += dx; y += dy; }
+    if (!x && !y) return; const h = innerHeight * dt;
+    if (this.rig.dist > TOY) { this.dive.turnBy += x * dt * 1.6; this.dive.leanBy -= y * dt; } else this.dive.pan(x * h, y * h, innerHeight);
   }
   /** The console's buttons that are held down, one bit each. */
   get bits(): number { let b = this.keys | this.gamepad(); for (const v of this.pads.values()) b |= v; return b; }
@@ -106,9 +115,10 @@ export class Hands {
   }
   private key(e: KeyboardEvent, down: boolean) {
     // A key let go is the key that was pressed, whatever Shift or Caps Lock have done to its name since.
-    if (!down) { const b = this.pressed.get(e.code); if (b === undefined) return; this.pressed.delete(e.code); if (b) this.keys &= ~b; else this.hooks.rewind(false); return; }
+    if (!down) { this.walking.delete(e.code); const b = this.pressed.get(e.code); if (b === undefined) return; this.pressed.delete(e.code); if (b) this.keys &= ~b; else this.hooks.rewind(false); return; }
     if ((e.target as Element).closest?.('.cm-editor, input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
     const name = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (WALK[name]) { if (!this.walking.has(e.code)) { this.walking.set(e.code, WALK[name]); this.hooks.took(); } return; }
     if (name === 'r') { if (!this.pressed.has(e.code)) { this.pressed.set(e.code, 0); this.hooks.rewind(true); } return; }
     if ((e.key === '+' || e.key === '=' || e.key === '-')) { this.hooks.took(); this.dive.zoom(e.key === '-' ? 1.6 : 0.62); this.hooks.zoomed(); }
     const b = MAP[name]; if (!b || (e.key === ' ' || e.key === 'Enter') && (e.target as Element).closest?.('button, a')) return;

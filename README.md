@@ -16,7 +16,7 @@ The wires that light up are the wires that are at 1. Cut a transistor and the ga
 
 - **Play.** Arrow keys, `Z` and `X`, a gamepad, or the buttons on the console itself. There are eight
   cartridges and they play themselves until you take over.
-- **Fall in.** Scroll, pinch or press `+`. Time slows as you go down, until you can watch one tick of the
+- **Fall in.** Scroll, pinch or press `+`, and slide around by dragging or with `W A S D`. Time slows as you go down, until you can watch one tick of the
   clock ripple through the gates.
 - **Break it.** Pick *Break* and tap a transistor, or let the page choose. Hold `R` to rewind time.
 - **Point at a wire.** It lights up from end to end and shows its last 64 ticks. Turn on *Sound* and
