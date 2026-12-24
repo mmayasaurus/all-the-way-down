@@ -81,30 +81,34 @@ export class Dive {
   dieFocus(d: number): number { return along(d, FOCUS) * um; }
   get onDie(): boolean { const { target: t } = this.rig; return Math.abs(t.x - DIE.x) < this.half[0] * 1.02 && Math.abs(t.y - DIE.y) < this.half[1] * 1.02; }
 
-  zoom(factor: number, nx = this.middle.nx, ny = this.middle.ny): void {
+  /** `loose`: with two fingers, which seldom come down in the same place twice */
+  zoom(factor: number, nx = this.middle.nx, ny = this.middle.ny, loose = false): void {
     this.goal *= factor;
     const slack = this.goal / this.rig.dist; if (slack < 0.02 || slack > 50) this.goal = this.rig.dist * (slack < 1 ? 0.02 : 50);
     this.anchor = { nx, ny }; this.goto = undefined; this.flight = undefined;
     if (this.rig.dist > REACH) { this.aimed = { nx, ny }; return; }
-    // Pointing somewhere new means going there. Two fingers seldom come down in the same place twice, so from further away it has to be well off the middle.
-    const moved = this.aimed ? Math.hypot(nx - this.aimed.nx, ny - this.aimed.ny) : 0, near = this.rig.dist < 3e-4;
-    if (moved < 0.16 || (!near && Math.hypot(nx - this.middle.nx, ny - this.middle.ny) < 0.3)) return;
+    // Pointing somewhere new means going there. Fingers have to be well off the middle, unless we are close. If something else brought us here,
+    // such as the depth gauge, then there is no old place to compare with, and any pointing at all is on purpose.
+    const off = Math.hypot(nx - this.middle.nx, ny - this.middle.ny), moved = this.aimed ? Math.hypot(nx - this.aimed.nx, ny - this.aimed.ny) : factor < 1 ? 1 : 0;
+    if (!off || moved < 0.16 || (loose && off < 0.3 && this.rig.dist > 3e-4)) return;
     const h = this.rig.hit(nx, ny, DIE.z); if (h && Math.abs(h.x - DIE.x) < this.half[0] && Math.abs(h.y - DIE.y) < this.half[1]) this.led = true;
   }
   /** The visitor has slid the view, and is choosing where to go. */
   lead(): void { this.led = true; }
   /** Drop whatever was going on: flights, glides and all. */
-  rest(): void { this.anchor = this.goto = this.flight = undefined; this.vx = this.vy = 0; this.goal = this.rig.dist; }
+  rest(): void { this.sliding = false; this.anchor = this.goto = this.flight = undefined; this.vx = this.vy = 0; this.goal = this.rig.dist; }
   /** Forget the pointer and head for a place instead. */
-  aim(at: { x: number; y: number } | undefined): void { this.anchor = undefined; this.flight = undefined; this.goto = at; }
+  aim(at: { x: number; y: number } | undefined): void { this.sliding = false; this.anchor = this.aimed = undefined; this.flight = undefined; this.goto = at; }
   private goto: { x: number; y: number } | undefined;
+  /** on the way to the heart of the chip, even if the fall itself is over */
+  private sliding = false;
   /**
    * Fly somewhere. Like a real flight, it climbs first if the place is far away, then comes down on it.
    */
   visit(at: { x: number; y: number }, dist: number): void { this.led = true; this.flight = { at, dist, top: Math.max(dist, Math.hypot(at.x - this.rig.target.x, at.y - this.rig.target.y) * 1.6), down: false }; this.goto = undefined; this.anchor = undefined; this.vx = this.vy = 0; }
   private flight: { at: { x: number; y: number }; dist: number; top: number; down: boolean } | undefined;
   pan(dx: number, dy: number, height: number): void {
-    this.goto = undefined; this.flight = undefined;
+    this.sliding = false; this.goto = undefined; this.flight = undefined;
     const k = this.rig.pixel(height), c = Math.cos(this.rig.yaw), s = Math.sin(this.rig.yaw), y = dy / Math.max(0.35, Math.cos(this.rig.pitch));
     this.vx = 0; this.vy = 0;
     this.move(-(dx * c - y * s) * k, (dx * s + y * c) * k);
@@ -128,18 +132,31 @@ export class Dive {
       if (f.down && Math.abs(step) < rate * 0.98 && Math.hypot(f.at.x - t.x, f.at.y - t.y) < rig.dist * 0.01) this.flight = undefined;
       this.anchor = undefined;
     }
-    const next = Math.exp(lerp(Math.log(old), Math.log(this.goal), k));
+    let next = Math.exp(lerp(Math.log(old), Math.log(this.goal), k));
+    if (next > TOY && !this.flight) this.led = false;
+    /** The chip is a speck on the board, and most of its rim is empty. Somebody who only scrolls should still land among the gates. */
+    if (next > old * 1.0001) this.sliding = false;
+    const drift = (next < old || this.sliding) && next < BOARD && next > 3e-9 && !this.led && !this.flight ? 1 - along(next, [[0.006, 0], [BOARD, 1]]) : 0;
+    // It may be a long way across the board. Do not go down any faster than the slide over there, and see below for how fast that may be.
+    const across = drift && next > 4e-4 ? { x: rig.target.x, y: rig.target.y } : undefined;
+    if (across) {
+      const t = rig.target, x = this.heart.x - t.x, y = this.heart.y - t.y, gap = Math.hypot(x, y), floor = gap * drift * 2.5, s = (1 - Math.exp(-dt * 5)) * drift;
+      if (next < floor) next = Math.min(old, floor);
+      t.x += x * s; t.y += y * s; this.sliding = gap > next * 0.01;
+    }
+    /** the spot that is being pointed at, and where it should be under the pointer after this step */
+    let held: { nx: number; ny: number; x: number; y: number; z: number } | undefined;
     if (Math.abs(next / old - 1) > 1e-5) {
-      const f = next / old, a = this.anchor ?? this.middle, h = this.under(a.nx, a.ny);
+      const f = next / old, a = this.anchor ?? this.middle, h = this.under(a.nx, a.ny), t = rig.target, keep = { ...a, ...h, bx: t.x + (h.x - t.x) * (1 - f), by: t.y + (h.y - t.y) * (1 - f) };
       if (this.flight) { h.x = rig.target.x; h.y = rig.target.y; }
       let centre = 0, pick: { x: number; y: number } | undefined;                                    // how much to bring the magnet's pick to the middle of the view
-      // The chip is a speck on the board, and most of its rim is empty. Somebody who only scrolls should still land among the gates.
-      if (next > TOY && !this.flight) this.led = false;
-      if (f < 1 && next < BOARD && next > 3e-9 && !this.led && !this.flight) { const k = 1 - along(next, [[0.006, 0], [BOARD, 1]]); h.x += (this.heart.x - h.x) * k; h.y += (this.heart.y - h.y) * k; centre = k; }
+      if (drift) { h.x += (this.heart.x - h.x) * drift; h.y += (this.heart.y - h.y) * drift; centre = drift; }
       if (f < 1 && next < 1.6e-4 && !this.flight) { const m = this.magnet?.(h.x, h.y, !this.led), k = 1 - along(next, [[3e-6, 0], [3e-5, 0.72], [1.6e-4, 1]]); if (m) { pick = m; h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; centre = Math.max(centre, k); } }
       if (f < 1) { const g = Math.min(1, (1 - f) * (1 + 2.6 * centre)); rig.target.x += (h.x - rig.target.x) * g; rig.target.y += (h.y - rig.target.y) * g; rig.target.z += (h.z - rig.target.z) * (1 - f);
         // If that is somewhere off to the side, slide over, so that it is in the picture by the time we get down there.
-        if (pick) { const t = rig.target, gap = Math.hypot(pick.x - t.x, pick.y - t.y), far = gap - next * 0.24; if (far > 0) { const s = (far / gap) * (1 - Math.exp(-dt * 7)); t.x += (pick.x - t.x) * s; t.y += (pick.y - t.y) * s; } }
+        if (pick) { const gap = Math.hypot(pick.x - t.x, pick.y - t.y), far = gap - next * 0.24; if (far > 0) { const s = (far / gap) * (1 - Math.exp(-dt * 7)); t.x += (pick.x - t.x) * s; t.y += (pick.y - t.y) * s; } }
+        // Whatever moved the view apart from plain zooming was meant to.
+        if (this.anchor && this.led && !this.flight && next < 2e-3 && next > 3e-8) held = { ...keep, x: keep.x + t.x - keep.bx, y: keep.y + t.y - keep.by };
       }
       else {
         // Coming back up, drift towards the middle of whatever contains us.
@@ -148,6 +165,10 @@ export class Dive {
         rig.target.z += ((next > 0.05 ? 0 : h.z) - rig.target.z) * Math.min(1, (f - 1) * 2);
       }
       rig.dist = next;
+    }
+    if (across) {
+      // Half a window in a tenth of a second is as much as the eye can follow.
+      const t = rig.target, x = t.x - across.x, y = t.y - across.y, far = Math.hypot(x, y), most = rig.dist * 3.8 * dt; if (far > most) { t.x = across.x + (x * most) / far; t.y = across.y + (y * most) / far; }
     }
     if (this.goto) { const g = 1 - Math.exp(-dt * 5); rig.target.x += (this.goto.x - rig.target.x) * g; rig.target.y += (this.goto.y - rig.target.y) * g; if (Math.hypot(this.goto.x - rig.target.x, this.goto.y - rig.target.y) < rig.dist * 1e-3) this.goto = undefined; }
     if (rig.dist < 3e-9 && rig.dist > LOW) { const g = Math.min(1, dt * 7), t = rig.target; t.x += (this.site.x - t.x) * g; t.y += (this.site.y - t.y) * g; t.z += (this.site.z - t.z) * g; }
@@ -166,6 +187,8 @@ export class Dive {
     if (lim) { t.x = Math.min(lim, Math.max(-lim, t.x)); t.y = Math.min(lim, Math.max(-lim, t.y)); }
     else if (this.onDie || rig.dist < 6e-4) { t.x = Math.min(DIE.x + this.half[0], Math.max(DIE.x - this.half[0], t.x)); t.y = Math.min(DIE.y + this.half[1], Math.max(DIE.y - this.half[1], t.y)); }
     this.settle();
+    // The camera leans over as it goes down, and what they are pointing at would slip away from under the pointer.
+    if (held) { rig.apply(); const q = rig.hit(held.nx, held.ny, held.z); if (q) { t.x += held.x - q.x; t.y += held.y - q.y; } }
   }
   /** Things that follow from where we are. */
   private settle(): void {

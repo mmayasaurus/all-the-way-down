@@ -89,6 +89,9 @@ puzzle fair. `scripts/jobs.ts` checked it for every console in the shop, breakin
 and left out the few where it did not hold. One of those was a flip-flop whose output comes back round to its own
 input, so that nothing on the trail looked like the start of it.
 
+From far away a wire is much thinner than a pixel, and lighting it would show nothing. So there are sparks along
+the ones that are wrong, one for every 12 µm, and the first look at the damage is a glowing line across the chip.
+
 ## Drawing it
 
 The chip is about 19 million boxes. `src/world/die` cuts it into tiles 41 µm across and builds only the
@@ -99,6 +102,10 @@ with the same voltages as the boxes and one can fade into the other.
 Floating point runs out long before nine orders of magnitude do. So the camera never moves: it always
 sits one unit from the thing it is looking at, and the world is scaled and shifted around it
 (`src/world/rig.ts`). Positions are kept in double precision until the last moment.
+
+Falling needs some help too (`src/world/dive.ts`). The chip is a speck on the board, most of its rim is empty, and
+the camera leans over on the way down. Somebody who only scrolls is taken to the logic, and ends up at a transistor
+that is conducting. Somebody who points at a spot keeps that spot under the pointer all the way.
 
 Below about 4 µm the chip is sliced open at the transistor you are heading for (`src/world/deep.ts`).
 Which regions the slice passes through comes from the layout. Their depth does not, because a layout is

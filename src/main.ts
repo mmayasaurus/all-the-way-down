@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { loadChip, loadLively } from './app/files.ts';
 import { Hands } from './app/hands.ts';
 import { Links, parse } from './app/links.ts';
-import { Probe } from './app/probe.ts';
+import { GATES_SHOW, Probe } from './app/probe.ts';
 import { Program } from './app/program.ts';
 import { Sharpness } from './app/sharpness.ts';
 import { type FetSpot, Finder } from './data/find.ts';
@@ -79,7 +79,7 @@ async function start() {
     if (m.t === 'error') fail(m.message);
     else if (m.t === 'sound') speaker.play(m.samples);
     else if (m.t === 'there') { if (repair.on) repair.there(m.ticks, m.lands); else press.there(m.ticks, m.lands); }
-    else if (m.t === 'frame') { last = m; damage(m); breaker.watch(m.other, !pressing() && !repair.on); const lit = (pressing() && press.touched) || (breaker.lit && !guide.on) || repair.lit ? m.other : undefined; die.setState(m.level, m.busy, m.ram, lit); die.apart = lit ? 1 : 0; embers.set(lit?.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
+    else if (m.t === 'frame') { last = m; damage(m); breaker.watch(m.other, !pressing() && !repair.on); const lit = (pressing() && press.touched) || (breaker.lit && !guide.on) || repair.lit ? m.other : undefined; die.setState(m.level, m.busy, m.ram, lit); die.apart = lit ? 1 : 0; embers.set(lit?.ram, repair.lit ? sparks : undefined); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
   };
   const linked = await fromLink(location.hash), program = new Program(linked, CARTS.find((c) => c.id === parse(location.hash)?.game));
   toy.setCart(program.cart.title, program.cart.a, program.cart.b);
@@ -88,7 +88,7 @@ async function start() {
 
   /** Put a cartridge in. A program that is being worked on is swapped without the ceremony. */
   function insert(cart: Cart, made = compile(cart.source)) {
-    const late = staged; staged = undefined; late?.lost?.(); repair.drop();
+    const late = staged; staged = undefined; late?.lost?.(); repair.drop(); before = undefined;
     const again = cart.id === 'own' && program.cart.id === 'own' && cart.title === program.cart.title;
     const go = () => send({ t: 'cart', program: made.bytes });
     program.cart = cart; program.built = made; if (cart.id === 'own') shelf.keep(cart); shelf.mark(cart);
@@ -119,6 +119,8 @@ async function start() {
       const hurt = breaker.list.length > 0; if (own || hurt) insert(...(own ?? [program.cart, program.built])); own = undefined; const back = () => breaker.rest(false);
       if (hurt) staged = { cuts: [], wait: breaker.patience, from: last?.clocks ?? 0, then: back, lost: back };
     } });
+  /** what the visitor had in the console before the repair shop needed it */
+  let before: { cart: Cart; built: Program['built']; cuts: [number, number][]; wait: number } | undefined;
   /** what the visitor had in the console before a tour borrowed it */
   let own: [Cart, Program['built']] | undefined;
   let guide: Journey = tour; const pressing = () => guide === press && guide.on;
@@ -149,24 +151,44 @@ async function start() {
       if (code) history.replaceState(null, '', code + place.replace('#', '&')); return new URL(code ? location.hash : place || '#', location.href).href;
     }, transistors: countTransistors(layout) });
   const repair = new Repair(hud.root, chip, find, inner, layout.get('instType').length, {
-    send, transistors: countTransistors(layout), freeze: (on) => { paused = on; }, frame: (wires) => frameWires(wires),
+    send, transistors: countTransistors(layout), freeze: (on) => { paused = on; sentPace = -1; }, frame: (wires) => frameWires(wires),
     bench: (j, n) => {
-      halt(); breaker.keep([]); paused = rushing = false; dive.goal = home(); dive.aim({ x: 0, y: 0 }); insert(CARTS.find((c) => c.id === j.cart)!); hud.hint(undefined);
+      const mine = before ?? { cart: program.cart, built: program.built, cuts: cuts(), wait: breaker.patience };
+      halt(); breaker.keep([]); paused = rushing = false; dive.goal = home(); dive.aim({ x: 0, y: 0 }); insert(CARTS.find((c) => c.id === j.cart)!); hud.hint(undefined); before = mine;
       history.replaceState(null, '', `#fix=${n}`); staged = { cuts: [], wait: WAIT, from: last?.clocks ?? 0, then: () => repair.begin(), lost: () => repair.drop() };
     },
     visit: (inst) => { const b = find.cellBox(inst); dive.visit(atlas.place((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), 2.2e-5); },
     reveal: (cut) => { breaker.cut(...cut); const f = find.fets(cut[0])[cut[1]]; dive.visit(atlas.place((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2), 1.9e-6); },
-    mended: (fresh) => { breaker.keep([]); links.forget(); dive.goal = home(); dive.aim({ x: 0, y: 0 }); if (fresh) insert(program.cart, program.built); },
+    mended: (fresh) => { breaker.keep([]); links.forget(); dive.goal = home(); dive.aim({ x: 0, y: 0 }); if (fresh) { const mine = before; insert(program.cart, program.built); before = mine; } },
+    close: (broken) => {
+      const mine = before; before = undefined; if (!mine || (!broken && mine.cart === program.cart && !mine.cuts.length)) return;
+      const cut = () => { for (const c of mine.cuts) breaker.cut(...c); };
+      insert(mine.cart, mine.built); if (mine.cuts.length) staged = { cuts: mine.cuts, wait: mine.wait, from: last?.clocks ?? 0, lost: cut };
+    },
     leave: () => { breaker.keep([]); plainAddress(); },
   });
+  /** places along the wires that are wrong */
+  let sparks: number[] = [];
   /** Fly to where all of these wires can be seen at once. */
   function frameWires(wires: number[]) {
-    const set = new Set(wires), box = layout.get('wireBox'), net = layout.get('wireNet'); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const set = new Set(wires), box = layout.get('wireBox'), net = layout.get('wireNet'); let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; sparks = []; const taken = new Set<number>();
     const add = (a: number, b: number, c: number, d: number) => { x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c); y1 = Math.max(y1, d); };
-    for (let i = 0; i < net.length; i++) if (set.has(net[i])) add(box[i * 4], box[i * 4 + 1], box[i * 4 + 2], box[i * 4 + 3]);
+    for (let i = 0; i < net.length; i++) if (set.has(net[i])) {
+      const [a, b, c, d] = box.subarray(i * 4, i * 4 + 4), long = Math.max(c - a, d - b); add(a, b, c, d);
+      // Sixty wires side by side would make one blinding light, so there is room for only one spark in every spot.
+      if (long > 1200) for (let k = 0, n = Math.ceil(long / 2400); k <= n; k++) {
+        const x = c - a > d - b ? a + ((c - a) * k) / n : (a + c) / 2, y = c - a > d - b ? (b + d) / 2 : b + ((d - b) * k) / n, spot = Math.round(x / 2400) * 4096 + Math.round(y / 2400);
+        if (!taken.has(spot)) { taken.add(spot); sparks.push(x, y); }
+      }
+    }
     // A wire that never leaves its row of gates is too short to be on that list. Go by the gate it comes from.
     chip.cells.forEach((c, k) => { if (chip.types[c.t].pins.some(([, d], i) => d === 'o' && c.p && set.has(c.p[i]))) { const at = layout.get('instCell').indexOf(k); if (at >= 0) add(...find.cellBox(at)); } });
-    if (x1 > x0) dive.visit(atlas.place((x0 + x1) / 2, (y0 + y1) / 2), Math.min(1.1e-3, Math.max(8e-5, Math.max(x1 - x0, (y1 - y0) * 1.4) * 8.6e-9)));
+    if (!(x1 > x0)) return;
+    // They have to fit in the part of the window that is free: beside the panel, or on a phone between the two screens and the panel, and clear of the depth gauge.
+    const r = repair.panel.getBoundingClientRect(), wide = innerWidth > NARROW, top = wide ? 0 : hud.mini.getBoundingClientRect().bottom, foot = wide || !r.height ? innerHeight - 80 : r.top;
+    const w = innerWidth - (wide ? r.right : 0) - 130, h = foot - top - 50;
+    const each = Math.max(((x1 - x0) * UNIT) / Math.max(120, w), ((y1 - y0) * UNIT) / Math.max(120, h)), dist = Math.min(3.6e-3, Math.max(6e-5, (each * innerHeight * rig.dist) / viewHeight()));
+    const at = atlas.place((x0 + x1) / 2, (y0 + y1) / 2); dive.visit({ x: at.x, y: at.y + ((top / 2) * viewHeight() * dist) / rig.dist / innerHeight }, dist);
   }
   const trips = new Trips(hud.root, (t) => { halt(); repair.drop(); hud.press('tour', true); hud.focus('tour'); document.body.classList.remove('busy'); if (t === 'press') { guide = press; if (!press.start()) hud.press('tour', false); } else { guide = tour; startTour(); } });
   const aboutPanel = about(hud.root), names = new PlaceNames(document.body, chip, layout, find), marks = new BitMarks(document.body, memory);
@@ -214,9 +236,9 @@ async function start() {
   const hands = new Hands(canvas, rig, dive, { took: halt, zoomed: () => { greeting = false; hud.hint(undefined); }, rewind, tap });
   const probe = new Probe({ wrong: (n) => (repair.lit || breaker.lit && paused) && (last?.other?.odd[n] ?? 0) > 127, chip, find, die, dive, rig, atlas, hud, hands, canvas, send });
   function tap(nx: number, ny: number) {
-    if (rig.dist > 1.5e-3) { dive.zoom(0.35, nx, ny); return; }
+    if (rig.dist > 1.5e-3) { dive.zoom(0.35, nx, ny); return; }        // from here, the chip is small, and the tap is meant for all of it
     const at = atlas.under(nx, ny, Atlas.GATES); if (!at) return;
-    if (repair.on && rig.dist < 7e-5) { const i = find.cellsNear(...at, 120).find((k) => find.chipCell(k)?.p); if (i !== undefined) repair.pick(i, last); return; }
+    if (repair.on && rig.dist < GATES_SHOW) { const i = find.cellsNear(...at, 120).find((k) => find.chipCell(k)?.p); if (i !== undefined) repair.pick(i, last); return; }
     if (breaking && rig.dist < 3e-5) { const f = find.fetNear(...at, 60); if (f) breaker.toggle(f); } else dive.zoom(0.45, nx, ny);
   }
 
@@ -224,16 +246,19 @@ async function start() {
   const links = new Links(rig, dive, atlas), game = () => (program.cart.id === 'own' || program.cart === CARTS[0] ? undefined : program.cart.id);
   /** `fresh`: the program that belongs to this link has only just been put in. */
   function goTo(hash: string, fresh = false) {
-    const job = /^#fix=(\d{1,3})$/.exec(hash); if (job) { if (!hud.open().includes('fix')) hud.click('fix'); repair.take(Number(job[1])); return; }
+    const job = /^#fix=(\d{1,3})$/.exec(hash); if (job) { if (!hud.open().includes('fix')) hud.click('fix'); repair.take(Number(job[1])); benchAddress(); return; }
     const code = hash.startsWith('#code='), to = parse(hash) ?? (code ? { cuts: [] } : undefined); if (!to) return; halt();
-    const { at } = to, go = () => { if (at) { hud.hint(undefined); dive.visit(atlas.place(at.x, at.y), at.dist); } };
+    const wreck = repair.on;
+    const { at } = to, go = () => { if (at) { hud.hint(undefined); dive.visit(atlas.place(at.x, at.y), at.dist); } benchAddress(); };
     // A link that names a game or a cut describes the whole console. One that is only a place leaves the console alone.
-    const whole = code || !!to.game || to.cuts.length > 0, cart = whole && !code ? CARTS.find((c) => c.id === to.game) ?? CARTS[0] : undefined, swap = fresh || (!!cart && cart !== program.cart);
-    if (whole) breaker.keep(swap ? [] : to.cuts); if (swap && cart) insert(cart);
+    const whole = code || !!to.game || to.cuts.length > 0, cart = whole && !code ? CARTS.find((c) => c.id === to.game) ?? CARTS[0] : undefined, swap = fresh || (!!cart && (wreck || cart !== program.cart));
+    if (whole) { repair.drop(); before = undefined; breaker.keep(swap ? [] : to.cuts); } if (swap && cart) insert(cart);
     const more = to.cuts.filter((c) => !breaker.has(c)); if (!swap && !more.length) { go(); return; }
     // Damage from the very first moment would spoil the loading of the game.
     paused = rushing = false; staged = { cuts: more, wait: 2.2, from: swap ? last?.clocks ?? 0 : 0, then: go };
   }
+  /** While there is a console on the bench, the address is the one of that console. */
+  function benchAddress() { if (repair.number) history.replaceState(null, '', `#fix=${repair.number}`); }
   async function follow() {
     const { hash } = location, source = await fromLink(hash); if (source === undefined) { goTo(hash); return; }
     halt(); let fresh = true; try { insert(Program.own(source)); } catch { fresh = false; program.cart = Program.own(source); /* the editor will say what is wrong with it */ }
@@ -364,13 +389,13 @@ async function start() {
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
       editor.update(last, paused || hz < SLOW); marks.update(last, atlas.project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6);
     }
-    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on && !repair.on) links.update(dt, cuts(), game());
+    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); repair.update(rig.dist < 4e-5 ? inst : -1, last); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on && !repair.on) links.update(dt, cuts(), game());
     stage.render(); requestAnimationFrame(loop);
   };
 
   hud.root.classList.add('on'); loading.classList.add('off'); setTimeout(() => loading.remove(), 800);
   // For the curious, and for the scripts that photograph this page.
-  Object.assign(window, { rig, tour, press, repair, probe, speaker, die, deep, dive, toy, stage, sharpness, program, send, find, inner, chip, layout, nodes, hud, atlas, sim: () => last, focusCell: () => inst });
+  Object.assign(window, { rig, tour, press, repair, breaker, probe, speaker, die, deep, dive, toy, stage, sharpness, program, send, find, inner, chip, layout, nodes, hud, atlas, sim: () => last, focusCell: () => inst });
   requestAnimationFrame(loop);
 }
 

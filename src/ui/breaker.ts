@@ -143,7 +143,7 @@ export class Breaker {
   get patience(): number { return Math.max(2.2, ...this.wounds.map((w) => w.wait ?? 0)); }
   /** Mend everything but these. */
   keep(cuts: [number, number][]): void {
-    const go = this.wounds.filter((w) => !cuts.some((c) => c[0] === w.inst && c[1] === w.fet)); this.hooks.cancel(); if (!go.length) return;
+    const go = this.wounds.filter((w) => !cuts.some((c) => c[0] === w.inst && c[1] === w.fet)); this.hooks.cancel(); if (!cuts.length && this.lit) { this.lit = false; this.refresh(); } if (!go.length) return;
     for (const w of go) { w.el.remove(); this.inner.break(w.inst, w.fet, 'ok'); this.wounds.splice(this.wounds.indexOf(w), 1); }
     if (!this.wounds.length) { this.resting = false; this.marks.hidden = false; } if (this.resting) this.rest(false); else this.apply(); if (!this.wounds.length) this.hush();
   }

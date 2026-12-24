@@ -13,6 +13,8 @@ export const TURTLE = `<svg viewBox="-16 -16 32 32" aria-hidden="true"><g class=
 <ellipse cx="0" cy="0" rx="8.6" ry="9.8" fill="#2f8f7e" stroke="#14433a" stroke-width="1.2"/><path d="M0 -4.6L4 -2.2V2.6L0 5L-4 2.6V-2.2z" fill="#f7b63f" stroke="#14433a" stroke-width="1"/>
 <path d="M0 -4.6V-9.6M4 -2.2L8 -4.4M4 2.6L8 4.6M0 5V9.7M-4 2.6L-8 4.6M-4 -2.2L-8 -4.4" stroke="#14433a" stroke-width="1" fill="none"/></svg>`;
 
+/** Safari forgets a click if the words on the button are written again while it is held down, even if they are the same words. */
+const label = (b: HTMLElement, text: string) => { if (b.textContent !== text) b.textContent = text; };
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 
 export interface Words { title: string; body: string; /** live inputs and outputs of the gate being described */ pins?: { name: string; on: boolean; out: boolean }[]; }
@@ -46,7 +48,7 @@ export class Hud {
   private readonly marks: [Mark, HTMLButtonElement][] = [];
   private readonly turtle = el('div', 'turtle', TURTLE);
   private readonly like = el('div', 'like');
-  private readonly mini = el('button', 'mini');
+  readonly mini = el('button', 'mini');
   private readonly miniText = el('span', '', 'Back up');
   private readonly ourName = el('small', '');
   private readonly itsName = el('small', '');
@@ -126,7 +128,7 @@ export class Hud {
     this.turtle.style.transform = v < -1e-4 ? 'rotate(180deg)' : 'none';
     for (const [m, b] of this.marks) b.classList.toggle('here', Math.abs(Math.log10(m.width / width)) < 0.5);
     if (this.paceText.textContent !== pace) this.paceText.textContent = pace;
-    this.pauseBtn.textContent = paused ? 'Play' : 'Pause'; this.stepBtn.hidden = !paused; this.rushBtn.hidden = paused || !(slow || rushing); this.rushBtn.textContent = rushing ? 'Slow down' : 'Full speed'; this.backBtn.hidden = paused || (slow && !rushing);
+    label(this.pauseBtn, paused ? 'Play' : 'Pause'); this.stepBtn.hidden = !paused; this.rushBtn.hidden = paused || !(slow || rushing); label(this.rushBtn, rushing ? 'Slow down' : 'Full speed'); this.backBtn.hidden = paused || (slow && !rushing);
     const key = this.next.title + this.next.body;
     if (key !== this.shown && now - this.since > 420) {
       const first = !this.shown; this.shown = key; this.since = now; const w = this.next; this.words.classList.add('off');

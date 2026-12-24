@@ -26,6 +26,8 @@ export interface RepairHooks {
   mended(fresh: boolean): void;
   /** the console has left the shop */
   leave(): void;
+  /** the shop is closed: the visitor gets back what was in the console before. `broken`: the game there has gone wrong */
+  close(broken: boolean): void;
   transistors: number;
 }
 type State = 'idle' | 'arriving' | 'running' | 'looking' | 'stopped' | 'found' | 'done';
@@ -49,6 +51,11 @@ export class Repair {
   private took = 0;
   private guesses = 0;
   private hints = 0;
+  /** the last console went back unmended */
+  private left = false;
+  /** the gate in the middle of the view, and whether somebody is steering with the keyboard, and has no other way to point at it */
+  private middle = -1;
+  private typing = false;
   /** a wire that goes into the last gate they looked at, and is already wrong */
   private trail = -1;
   private frame: SimFrame | undefined;
@@ -61,18 +68,22 @@ export class Repair {
 
   constructor(parent: HTMLElement, chip: Chip, find: Finder, inner: Inner, insts: number, hooks: RepairHooks) {
     this.chip = chip; this.find = find; this.inner = inner; this.hooks = hooks; this.source = drivers(chip); this.placed = new Map(Array.from({ length: insts }, (_, i) => [find.chipCellIndex(i), i] as const).filter(([c]) => c >= 0));
-    const row = el('div', 'row'), btn = (id: string, label: string, f: () => void) => { const b = el('button') as HTMLButtonElement; b.textContent = label; b.addEventListener('click', f); this.buttons.set(id, b); row.append(b); return b; };
-    btn('next', 'Next in line', () => this.take(this.n % JOBS.length + 1));
+    const row = el('div', 'row'), btn = (id: string, label: string, f: () => void) => { const b = el('button') as HTMLButtonElement; b.textContent = label; b.addEventListener('click', (e) => { this.keys = e.detail === 0; f(); }); this.buttons.set(id, b); row.append(b); return b; };
+    btn('next', 'Next in line', () => this.take(this.left ? this.n : this.n % JOBS.length + 1));
     btn('stop', 'Stop at the first mistake', () => { this.set('looking'); hooks.freeze(true); hooks.send({ t: 'first' }); });
     btn('mend', 'Mend it', () => this.mend());
     btn('follow', 'Follow it back', () => this.follow());
+    btn('this', 'This one', () => this.pick(this.middle, this.now));
     btn('where', 'Show me where', () => hooks.frame(this.lands));
     btn('run', 'Let it run', () => { this.clean = false; hooks.freeze(false); this.set('running'); });
     btn('up', 'Give up', () => { this.gaveUp = true; this.found(); });
     const copy = btn('copy', 'Copy result', () => {
       const back = (t: string) => { copy.textContent = t; setTimeout(() => { copy.textContent = 'Copy result'; }, 1800); };
-      navigator.clipboard.writeText(this.result()).then(() => back('Copied'), () => back('It is in the address bar'));
+      navigator.clipboard.writeText(this.result()).then(() => back('Copied'), () => { history.replaceState(null, '', `#fix=${this.n}`); back('It is in the address bar'); });
     });
+    // Whoever has gone back to playing, or to the mouse, does not want a button to jump under their fingers.
+    window.addEventListener('keydown', (e) => { if (['Tab', 'Enter', 'Escape'].includes(e.key)) return; if (!this.panel.contains(e.target as Node)) this.keys = false; this.typing = true; });
+    window.addEventListener('pointerdown', () => { this.keys = this.typing = false; }, { capture: true });
     this.verdict.setAttribute('role', 'status'); this.panel.append(this.story, this.verdict, row); this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Fix'); parent.append(this.panel); this.set('idle');
   }
 
@@ -80,12 +91,23 @@ export class Repair {
   get on(): boolean { return this.state !== 'idle' && this.state !== 'done'; }
   /** Time is standing still at the first mistake, and whatever is wrong should be lit. */
   get lit(): boolean { return this.state === 'stopped'; }
-  show(on: boolean): void { this.panel.hidden = !on; if (!on) { this.drop(); this.set('idle'); } }
+  show(on: boolean): void {
+    this.panel.hidden = !on; if (on) return;
+    const broken = this.on && this.state !== 'arriving'; this.drop(); this.set('idle'); this.hooks.close(broken);
+  }
+  /** Which one is on the bench. */
+  get number(): number { return this.on ? this.n : 0; }
+  /** Every frame: the gate in the middle of the view, or -1, and what the chip is doing. */
+  update(middle: number, frame: SimFrame | undefined): void {
+    this.now = frame; if (this.state !== 'stopped' && this.state !== 'running') return;
+    if (!this.typing || !this.find.chipCell(middle)?.p) middle = -1; const change = (middle >= 0) !== (this.middle >= 0); this.middle = middle; if (change) this.offer();
+  }
+  private now: SimFrame | undefined;
 
   /** Take in console number `n`, counting from 1. */
   take(n: number): void {
     const job = JOBS[n - 1]; if (!job) return;
-    this.drop(); this.hooks.bench(job, n); this.job = job; this.n = n; this.guesses = this.hints = 0; this.gaveUp = this.clean = false; this.set('arriving');
+    this.drop(); this.hooks.bench(job, n); this.job = job; this.n = n; this.guesses = this.hints = 0; this.gaveUp = this.clean = this.left = false; this.set('arriving');
   }
   /** The game is running. Now it breaks. */
   begin(): void {
@@ -96,7 +118,7 @@ export class Repair {
   /** Something else is happening to the console. Give this one back, unmended. */
   drop(): void {
     if (!this.on || !this.job) return; const { job, state } = this;
-    this.state = 'idle'; this.job = undefined; if (state !== 'arriving') { this.inner.break(...job.cut, 'ok'); this.hooks.send({ t: 'faults', list: [] }); }
+    this.state = 'idle'; this.job = undefined; this.left = state !== 'found'; if (state !== 'arriving') { this.inner.break(...job.cut, 'ok'); this.hooks.send({ t: 'faults', list: [] }); }
     this.hooks.freeze(false); this.hooks.leave(); this.set('idle');
   }
 
@@ -157,14 +179,14 @@ export class Repair {
       h(this.gaveUp ? 'Here it is' : 'That is the one', `It is ${what}. One of its transistors is cut, and that is all that was wrong.${this.clean ? ` The first mistake came ${this.ticks < 2 ? 'at once' : `${count(this.ticks, 'tick')} later`}.` : ''}`);
     }
     if (state === 'done') h(this.gaveUp ? 'As good as new' : `Mended in ${this.score}`, `Console no. ${n} is going home. ${n < JOBS.length ? `There ${JOBS.length - n === 1 ? 'is one' : `are ${JOBS.length - n}`} more in line.` : 'It was the last one. You can go home too.'}`);
-    this.buttons.get('next')!.textContent = state === 'idle' && !n ? 'Take the first one' : 'Next in line';
+    this.buttons.get('next')!.textContent = state !== 'idle' ? 'Next in line' : !n ? 'Take the first one' : this.left ? `Back to no. ${n}` : 'Next in line';
     this.offer();
   }
   /** Put out the buttons that make sense now. */
   private offer(): void {
-    const { state } = this, shown: Record<State, string[]> = { idle: ['next'], arriving: [], running: ['stop', 'up'], looking: [], stopped: [...(this.trail >= 0 ? ['follow'] : []), 'where', 'run', 'up'], found: ['mend'], done: this.gaveUp ? ['next'] : ['next', 'copy'] };
+    const { state } = this, at = this.middle >= 0 ? ['this'] : [], shown: Record<State, string[]> = { idle: ['next'], arriving: [], running: ['stop', ...at, 'up'], looking: [], stopped: [...(this.trail >= 0 ? ['follow'] : []), 'where', ...at, 'run', 'up'], found: ['mend'], done: this.gaveUp ? ['next'] : ['next', 'copy'] };
     // The most likely next step comes first, and stands out. Whoever works with the keyboard is taken along.
-    this.keys ||= this.panel.contains(document.activeElement); const main = this.buttons.get(shown[state][0]); if (main) main.parentElement!.prepend(main);
+    const main = this.buttons.get(shown[state][0]); if (main) main.parentElement!.prepend(main);
     for (const [id, b] of this.buttons) b.hidden = !shown[state].includes(id);
     if (main && this.keys && !this.panel.hidden) { this.keys = false; main.focus({ preventScroll: true }); }
   }

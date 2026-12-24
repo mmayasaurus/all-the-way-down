@@ -103,7 +103,7 @@ export class Hands {
       const o = [...touches.values()].find((p) => p.pointerId !== e.pointerId)!;
       const apart = (p: PointerEvent) => Math.hypot(p.clientX - o.clientX, p.clientY - o.clientY), angle = (p: PointerEvent) => Math.atan2(p.clientY - o.clientY, p.clientX - o.clientX);
       const [mx, my] = toView({ clientX: (e.clientX + o.clientX) / 2, clientY: (e.clientY + o.clientY) / 2 });
-      dive.zoom(apart(was) / Math.max(1, apart(e)), mx, my); dive.pan(dx / 2, dy / 2, innerHeight); dive.turnBy += angle(e) - angle(was); this.hooks.zoomed();
+      dive.zoom(apart(was) / Math.max(1, apart(e)), mx, my, true); dive.pan(dx / 2, dy / 2, innerHeight); dive.turnBy += angle(e) - angle(was); this.hooks.zoomed();
     }
     touches.set(e.pointerId, e);
   }

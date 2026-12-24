@@ -5,7 +5,7 @@ import { clockTree } from '../sim/gatesim.ts';
 import type { SimFrame, ToSim } from '../sim/messages.ts';
 import type { Hud } from '../ui/hud.ts';
 import { blockOf, withArticle, wordsFor } from '../ui/words.ts';
-import { type Atlas, toView } from '../world/atlas.ts';
+import { Atlas, toView } from '../world/atlas.ts';
 import type { Die } from '../world/die/die.ts';
 import type { Dive } from '../world/dive.ts';
 import type { Rig } from '../world/rig.ts';
@@ -17,6 +17,8 @@ import type { Hands } from './hands.ts';
  */
 export interface ProbeParts { /** would this wire say something else in a healthy chip, right now? */ wrong(net: number): boolean; chip: Chip; find: Finder; die: Die; dive: Dive; rig: Rig; atlas: Atlas; hud: Hud; hands: Hands; canvas: HTMLCanvasElement; send(m: ToSim): void; }
 
+/** From here down, single gates can be told apart, and pointed at. */
+export const GATES_SHOW = 7e-5;
 const TOP_METAL = 19, LOCAL = 9;
 /** Every layer of wire, and how high its top is, in metres above the bottom of the drawing. */
 const METALS = [19, 17, 15, 13, 11, 9].map((l) => { const [bottom, thick] = STACK[LAYERS[l]]; return [l, (bottom + thick) * 1e-6] as const; });
@@ -52,7 +54,7 @@ export class Probe {
     this.light(net); this.clip(net);
     if (net >= 0) { const watching = this.on === net && last.probe === net && !this.clocks.has(net); hud.label(this.wire(net), px, py, watching ? last.trace : undefined, last.phase >= 0); }
     else if (high === TOP_METAL && find.drawing(x, y, 0)) hud.label('<b>A turtle.</b> It is not connected to anything', px, py);
-    else hud.label(this.gate(x, y), px, py);
+    else hud.label(this.gate(...(rig.dist < GATES_SHOW ? atlas.under(...toView(q), Atlas.GATES) ?? at : at)), px, py);
   }
 
   /** The view leans, and each layer of metal has a height of its own. Look on top of every one of them, from the highest down. */
@@ -70,9 +72,9 @@ export class Probe {
   }
   private gate(x: number, y: number): string | undefined {
     const { find, rig, chip } = this.p; if (find.memoryAt(x, y) >= 0) return undefined;
-    const i = find.cellsNear(x, y, rig.dist > 1e-4 ? 900 : 12).find((k) => find.chipCell(k)), c = i === undefined ? undefined : find.chipCell(i); if (!c) return undefined;
+    const i = find.cellsNear(x, y, rig.dist > 1e-4 ? 900 : 12).find((k) => find.chipCell(k)?.p), c = i === undefined ? undefined : find.chipCell(i); if (!c) return undefined;
     const [block] = blockOf(chip, c.m);
-    return rig.dist > 6e-5 ? `<b>${capital(block)}</b>` : `<b>${wordsFor(chip, c).name}</b> in ${block}`;
+    return rig.dist > GATES_SHOW ? `<b>${capital(block)}</b>` : `<b>${wordsFor(chip, c).name}</b> in ${block}`;
   }
   private light(net: number) {
     if (net === this.lit) return;

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { MemoryMap } from '../data/memory.ts';
 
-/** A spark on every memory cell that holds something different in the other console. From high up a cell is smaller than a pixel. */
+/** Sparks on every memory cell that holds something different in the other console, and along wires that are wrong. From high up those are smaller than a pixel. */
+const MOST = 8192;
 export class Embers {
   readonly points: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly at: THREE.BufferAttribute;
@@ -9,7 +10,7 @@ export class Embers {
   private readonly memory: MemoryMap;
 
   constructor(memory: MemoryMap, height: number) {
-    this.memory = memory; this.at = new THREE.BufferAttribute(new Float32Array(4096 * 3), 3); this.at.setUsage(THREE.DynamicDrawUsage);
+    this.memory = memory; this.at = new THREE.BufferAttribute(new Float32Array(MOST * 3), 3); this.at.setUsage(THREE.DynamicDrawUsage);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', this.at); g.setDrawRange(0, 0);
     this.points = new THREE.Points(g, new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uSize: { value: 4 }, uShow: { value: 0 } },
@@ -18,12 +19,12 @@ export class Embers {
     }));
     this.points.frustumCulled = false; this.points.renderOrder = 40; this.points.position.z = height;
   }
-  /** `ram` has a 1 for every bit that differs, laid out as the simulator keeps it. */
-  set(ram: Uint8Array | undefined): void {
-    let n = 0;
-    if (ram) for (let a = 0; a < 8192 && n < 4096; a++) {
+  /** `ram` has a 1 for every bit that differs, laid out as the simulator keeps it. `trail` is a list of other places, x and y in turn. */
+  set(ram: Uint8Array | undefined, trail: readonly number[] = []): void {
+    let n = 0; for (; n < MOST / 2 && n * 2 < trail.length; n++) this.at.setXY(n, trail[n * 2], trail[n * 2 + 1]);
+    if (ram) for (let a = 0; a < 8192 && n < MOST; a++) {
       const v = ram[this.memory.simByte(a)]; if (!v) continue;
-      for (let b = 0; b < 8 && n < 4096; b++) if (v >> b & 1) { const k = a * 8 + b, s = this.spots.get(k) ?? this.spots.set(k, this.memory.spot(k)).get(k)!; this.at.setXY(n++, s.x, s.y); }
+      for (let b = 0; b < 8 && n < MOST; b++) if (v >> b & 1) { const k = a * 8 + b, s = this.spots.get(k) ?? this.spots.set(k, this.memory.spot(k)).get(k)!; this.at.setXY(n++, s.x, s.y); }
     }
     this.points.geometry.setDrawRange(0, n); this.at.needsUpdate = n > 0;
   }
