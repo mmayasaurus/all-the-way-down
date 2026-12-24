@@ -40,6 +40,7 @@ def main(nl, out, placement=None):
         types.append(e)
     tid = {t: i for i, t in enumerate(used)}
     for cname, c in mod['cells'].items():
+        if c['type'] != SRAM and not types[tid[c['type']]]['pins']: continue      # filler: nothing but wells
         inst = cname.lstrip('\\')
         m = inst.rsplit('.', 1)[0] if '.' in inst else 'top'
         if m not in modules: modules.append(m)
@@ -53,6 +54,13 @@ def main(nl, out, placement=None):
     ports = {p: {'dir': v['direction'], 'nets': [net(b) for b in v['bits']]} for p, v in mod['ports'].items() if not re.match(r'v(cc|ss)', p)}
     json.dump({'nets': nets, 'types': types, 'modules': modules, 'cells': cells, 'ports': ports}, open(out, 'w'), separators=(',', ':'))
     print(f'{len(cells)} cells, {len(nets)} nets, {len(types)} types, {len(modules)} blocks -> {os.path.getsize(out) / 1e6:.2f} MB')
+    # Every alias of every wire, so that the layout's net names can be matched up.
+    by_name = {}
+    for n, v in mod['netnames'].items():
+        for i, b in enumerate(v['bits']):
+            if isinstance(b, int) and b in ids:
+                by_name[f'{n}[{i + v.get("offset", 0)}]' if len(v['bits']) > 1 else n] = ids[b]
+    return by_name, {c['n']: i for i, c in enumerate(cells)}
 
 if __name__ == '__main__':
     main(*sys.argv[1:])
