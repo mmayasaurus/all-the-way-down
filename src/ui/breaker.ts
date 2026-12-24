@@ -3,7 +3,7 @@ import type { Chip } from '../sim/chip.ts';
 import type { ToSim } from '../sim/messages.ts';
 import { truth } from '../sim/switches.ts';
 import type { Inner } from '../world/inner.ts';
-import { blockOf, cellWords, withArticle } from './words.ts';
+import { blockOf, withArticle, wordsFor } from './words.ts';
 
 /** The panel for breaking things, and the marks left behind. */
 
@@ -59,7 +59,7 @@ export class Breaker {
   }
   private tell(f: FetSpot): void {
     const c = this.find.chipCell(f.inst); if (!c) return;
-    const type = this.chip.types[c.t], w = cellWords(type.name), [block] = blockOf(this.chip, c.m), n = this.wounds.length;
+    const type = this.chip.types[c.t], w = wordsFor(this.chip, c), [block] = blockOf(this.chip, c.m), n = this.wounds.length;
     const head = `<h3>${n === 1 ? 'One transistor cut' : `${n} transistors cut`}, ${(this.hooks.transistors - n).toLocaleString('en')} to go</h3>`;
     let what = `<p>It was part of ${withArticle(w.name)} in ${block}. `;
     const outPin = type.pins.findIndex(([p, d]) => d === 'o' && p in type.out), ins = type.pins.filter(([, d]) => d === 'i').length;
