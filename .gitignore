@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.megapowers/
+.DS_Store
+*.log
+hw/runs/
+hw/pdk/
+.cache/
+tmp/
