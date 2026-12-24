@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LAYER, UNIT_NM } from '../data/layout.ts';
 import type { Die } from './die/die.ts';
-import { TILE } from './die/tiles.ts';
+import { BIT_BASE, TILE } from './die/tiles.ts';
 import { SURFACE, along } from './dive.ts';
 import { DIE } from './places.ts';
 import type { Rig } from './rig.ts';
@@ -25,11 +25,11 @@ const FACE_FRAG = /* glsl */ `
 precision highp float;
 in vec2 p;                       // nm along the slice, nm above the silicon surface
 uniform highp sampler2D uSlice;  // kind + 8 if in the well, net, distance to source/drain, distance to trench
-uniform sampler2D uState;
+uniform sampler2D uState, uBits;
 uniform float uX0, uPx, uShow, uTime, uAtoms;
 out vec4 color;
 vec4 slice(float x) { return texelFetch(uSlice, ivec2(clamp(int(floor(x / 5.0)), 0, ${WIN - 1}), 0), 0); }
-float volt(float n) { int i = int(n + 0.5); return i < 2 ? float(i) : i == 65535 ? 0.0 : texelFetch(uState, ivec2(i & 511, i >> 9), 0).r; }
+float volt(float n) { int i = int(n + 0.5); if (i >= 131072) { int b = (i - 131072) >> 1; float v = texelFetch(uBits, ivec2(b & 255, b >> 8), 0).r; return ((i - 131072) & 1) == 1 ? 1.0 - v : v; } return i < 2 ? float(i) : i == 65535 ? 0.0 : texelFetch(uState, ivec2(i & 511, i >> 9), 0).r; }
 float hash(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 float edge(float d, float w) { return 1.0 - smoothstep(0.0, w, abs(d)); }
 void main() {
@@ -169,7 +169,7 @@ export class Deep {
     this.die = die;
     this.sliceTex = new THREE.DataTexture(this.slice, WIN, 1, THREE.RGBAFormat, THREE.FloatType);
     const mat = (v: string, f: string, u: Record<string, unknown>, more: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: v, fragmentShader: f, uniforms: Object.fromEntries(Object.entries(u).map(([k, value]) => [k, { value }])), ...more });
-    this.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2), mat(FACE_VERT, FACE_FRAG, { uSlice: this.sliceTex, uState: die.stateTex, uX0: 0, uPx: 1, uShow: 1, uTime: 0, uAtoms: 0, uMid: new THREE.Vector4() }, { alphaToCoverage: true, side: THREE.DoubleSide }));
+    this.face = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2), mat(FACE_VERT, FACE_FRAG, { uSlice: this.sliceTex, uState: die.stateTex, uBits: die.bitTex, uX0: 0, uPx: 1, uShow: 1, uTime: 0, uAtoms: 0, uMid: new THREE.Vector4() }, { alphaToCoverage: true, side: THREE.DoubleSide }));
     this.lid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x0b1119, transparent: true }));
     const alloc = (g: THREE.InstancedBufferGeometry, name: string, n: number, size: number) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * size), size); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); };
     const ga = quad(); alloc(ga, 'atom', MAX_ATOMS, 4); alloc(ga, 'look', MAX_ATOMS, 2); ga.instanceCount = 0;
@@ -244,7 +244,7 @@ export class Deep {
   }
   /** What the slice is made of at a place (nm from the anchor). */
   at(x: number): Region | undefined { return this.regions.find((r) => x >= r.x0 && x < r.x1); }
-  private volt(n: number): number { return n < 2 ? n : n >= this.die.volts.length ? 0 : this.die.volts[n] / 255; }
+  private volt(n: number): number { return n < 2 ? n : n >= BIT_BASE ? this.die.bit(n - BIT_BASE >> 1) ^ (n & 1) : n >= this.die.volts.length ? 0 : this.die.volts[n] / 255; }
 
   update(rig: Rig, dt: number, height: number): void {
     const d = rig.dist; this.group.visible = d < 4.5e-6;
@@ -299,8 +299,8 @@ export class Deep {
     }
     // Glass has no pattern: silicon and oxygen, joined up any old how.
     const S = 0.36;
-    for (let j = 0; j * S < Math.min(z1, 40); j++) for (let i = Math.floor((tx - half) / S); i <= (tx + half) / S; i++) for (let k = 0; k < Math.min(3, layers); k++) {
-      const r = this.at(i * S), gate = !!r && r.kind >= Kind.NGate, z = 0.2 + j * S; if (gate && z > 3.95) break; if (!gate && z > 14) break;
+    for (let j = Math.floor(z0 / S); j * S < Math.min(z1, 40); j++) for (let i = Math.floor((tx - half) / S); i <= (tx + half) / S; i++) for (let k = 0; k < Math.min(3, layers); k++) {
+      const r = this.at(i * S), gate = !!r && r.kind >= Kind.NGate, z = 0.2 + j * S; if (j < 0 && r && r.kind !== Kind.Trench) break; if (gate && z > 3.95) break; if (!gate && z > 14) break;
       const x = (i + hash(i, j, k, 1) * 0.6) * S, zz = z + (hash(i, j, k, 2) - 0.5) * 0.16, y = k * S + hash(i, j, k, 3) * 0.14; put(x, y, zz, 1, 0.085);
       for (let o = 0; o < 2; o++) { const a = hash(i, j, k, 4 + o) * 6.28, e = hash(i, j, k, 6 + o) - 0.5; put(x + Math.cos(a) * 0.16, Math.max(0, y + e * 0.16), zz + Math.sin(a) * 0.16, 2, 0.066); }
     }

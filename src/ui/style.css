@@ -1,10 +1,11 @@
 :root {
   --day: 1;
+  --ink-day-share: 1;
   --casual: 1;
   --mono: 0;
   --ink-day: #0b3a3c;
   --ink-night: #e8f2ec;
-  --ink: color-mix(in oklab, var(--ink-day) calc(var(--day) * 100%), var(--ink-night));
+  --ink: color-mix(in oklab, var(--ink-day) calc(var(--ink-day-share) * 100%), var(--ink-night));
   --veil: color-mix(in oklab, #cfe8e6 calc(var(--day) * 100%), #0a0f16);
   --sun: #f7b63f;
   --coral: #f26d5b;
@@ -38,7 +39,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 
 .caption { left: var(--gap); bottom: var(--gap); width: min(27rem, calc(100vw - 2 * var(--gap) - 84px)); text-wrap: pretty; }
 /* Something quiet to read against when the chip is busy: the edges of the picture fall into shade. */
-.shade { inset: 0; opacity: calc(1 - var(--day)); background:
+.shade { inset: 0; opacity: calc(1 - var(--ink-day-share)); background:
   linear-gradient(to top, #05080dee, #05080db0 130px, transparent 300px),
   linear-gradient(to bottom, #05080dbb, transparent 110px),
   linear-gradient(to left, #05080dc4, #05080d70 110px, transparent 210px); }
@@ -140,3 +141,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .vars b { color: #ffc45e; font-weight: 700; display: inline-block; min-width: 2.2ch; text-align: right; }
 .editor .row { margin-top: 11px; }
 @media (max-width: 720px) { .shelf { bottom: calc(60px + env(safe-area-inset-bottom)); } .rack { grid-template-columns: repeat(3, 1fr); } .editor { top: auto; height: 62vh; bottom: calc(60px + env(safe-area-inset-bottom)); } .hud button.mini { z-index: 0; } }
+
+.bits { position: fixed; inset: 0; pointer-events: none; overflow: hidden; transition: opacity 0.3s; }
+.bits i { position: absolute; left: 0; top: 0; width: 24px; height: 28px; display: grid; place-content: center; border-radius: 7px; background: #0b2b29e6; color: #86aaa3; font-style: normal; font-weight: 750; font-size: 17px; font-variation-settings: "MONO" 1, "CASL" 0; }
+.bits i.one { background: var(--sun); color: #2b2008; box-shadow: 0 0 18px #ffa53a99; }

@@ -11,6 +11,8 @@ import { blockOf, cellWords, size } from './words.ts';
 export interface View {
   width: number; dist: number; target: { x: number; y: number }; chip: Chip; layout: Layout; find: Finder; inst: number; volts: Float32Array; last: SimFrame;
   spot: readonly [number, number]; broken: number;
+  /** what the nearest memory cell holds, if we are looking at the memory */
+  bit?: { value: number; what: string };
 }
 let transistors = 0;
 export function countTransistors(layout: Layout): number {
@@ -43,9 +45,11 @@ export function describe(v: View): Words {
   if (!inside && w > 1e-4) return { title: onChip ? 'The edge of the chip' : 'The circuit board', body: onChip ? 'A gold floor, and the gold wires that tie the chip to its package.' : `You are looking at ${size(w)} of it.` };
   if (w > 7e-4) return { title: 'The whole computer', body: `Everything the console does happens on this square, about 2 mm wide. The four big blocks are its memory, all 8 kilobytes of it. The glittering part between them is where it thinks.` };
   const mem = v.find.memoryAt(x, y);
-  if (mem >= 0 && w > 1.2e-6) {
+  if (mem >= 0 && w > 1.2e-7) {
     if (w > 5e-5) return { title: 'Memory', body: 'Two kilobytes in this block: 16,384 cells in rows and columns, each holding one bit. The game, its score and its variables all live here.' };
-    return { title: 'One bit, held in a loop', body: 'Each cell is two gates, each telling the other what to say. Whatever they agree on, they keep on agreeing, until someone pushes hard enough to change their minds.' };
+    const which = v.bit ? ` This one says ${v.bit.value}. It is part of ${v.bit.what}.` : '';
+    if (w < 1.3e-6) return { title: 'A switch, seen end on', body: `The slab on top is the gate, and the pillar of silicon under it is the path it opens and shuts.${which}` };
+    return { title: 'One bit, held in a loop', body: `Two gates, each telling the other what to say. Whatever they agree on, they keep on agreeing until someone pushes hard enough.${which}` };
   }
   const c = v.inst >= 0 ? v.find.chipCell(v.inst) : undefined, block = c ? blockOf(chip, c.m) : undefined;
   if (w > 3e-5) {

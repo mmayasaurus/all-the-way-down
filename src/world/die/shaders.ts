@@ -19,7 +19,7 @@ vec4 wireState(int net) {
   if (net >= 131072) {
     int b = (net - 131072) >> 1;
     float v = texelFetch(uBits, ivec2(b & 255, b >> 8), 0).r;
-    return vec4(((net - 131072) & 1) == 1 ? 1.0 - v : v, 0.0, 0.0, 0.55);
+    return vec4(((net - 131072) & 1) == 1 ? 1.0 - v : v, 0.0, 0.0, 0.9);
   }
   if (net == 65535) return vec4(0.0);
   if (net < 2) return vec4(float(net), 0.0, 0.0, 0.0);

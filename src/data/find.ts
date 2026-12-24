@@ -52,6 +52,19 @@ export class Finder {
     for (const i of this.cellsNear(x, y, r)) if (this.chipCell(i)) for (const f of this.fets(i)) { const d = Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1)); if (d < bd) { bd = d; best = f; } }
     return best;
   }
+  /** The nearest memory cell to a point in a memory block: the middle of one of its transistors, and its outline. */
+  bitNear(x: number, y: number): { x: number; y: number; box: [number, number, number, number]; bit: number } | undefined {
+    const L = this.layout, bi = this.memoryAt(x, y); if (bi < 0) return undefined;
+    const b = L.head.blocks[bi], back = [0, 3, 2, 1, 4, 5, 6, 7][b.rot], [lx, ly] = turn(back, x - b.x / 5, y - b.y / 5), at = L.get('sramAt'), rot = L.get('sramRot'), bits = L.get('sramBit');
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < bits.length; i++) if (bits[i] >= 0) { const c = turn(rot[i], 312, 197), d = Math.abs(at[i * 2] + c[0] - lx) + Math.abs(at[i * 2 + 1] + c[1] - ly); if (d < bd) { bd = d; best = i; } }
+    if (best < 0) return undefined;
+    const kind = L.head.sram[L.get('sramType')[best]], fb = L.get('sramFetBox'), out = (px: number, py: number) => { const p = turn(rot[best], px, py), q = turn(b.rot, at[best * 2] + p[0], at[best * 2 + 1] + p[1]); return [b.x / 5 + q[0], b.y / 5 + q[1]] as const; };
+    let spot = out(312, 197), near = Infinity;
+    for (let f = kind.fets[0], e = f + kind.fets[1]; f < e; f++) { const p = out((fb[f * 4] + fb[f * 4 + 2]) / 2, (fb[f * 4 + 1] + fb[f * 4 + 3]) / 2), d = Math.hypot(p[0] - x, p[1] - y); if (d < near) { near = d; spot = p; } }
+    const a = out(0, 0), c = out(624, 395);
+    return { x: spot[0], y: spot[1], box: [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[0], c[0]), Math.max(a[1], c[1])], bit: bits[best] };
+  }
   /** Is this point in one of the memory blocks? */
   memoryAt(x: number, y: number): number {
     return this.layout.head.blocks.findIndex((b) => { const c = turn(b.rot, b.w / 5, b.h / 5), x0 = b.x / 5 + Math.min(0, c[0]), y0 = b.y / 5 + Math.min(0, c[1]); return x >= x0 && x <= x0 + Math.abs(c[0]) && y >= y0 && y <= y0 + Math.abs(c[1]); });

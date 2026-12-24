@@ -62,6 +62,8 @@ export class Die {
   private readonly bitData = new Uint8Array(256 * 256);
   private frame = 0;
   rects = 0;
+  /** 1 while the view is over a memory block, whose cells sit under wider wires */
+  over = 0;
   readonly u: Record<string, THREE.IUniform>;
 
   constructor(layout: Layout, nodes: Nodes, bank: number[]) {
@@ -129,6 +131,8 @@ export class Die {
     for (let i = 0; i < busy.length; i++) d[i * 4 + 1] = busy[i];
     this.stateTex.needsUpdate = true;
   }
+  /** One bit of the chip's memory, as last reported. */
+  bit(i: number): number { return this.bitData[i] ? 1 : 0; }
   mark(node: number, on: number): void { this.stateData[node * 4 + 2] = on; }
 
   update(rig: Rig, height: number): void {
@@ -157,7 +161,7 @@ export class Die {
     const cx = (rig.target.x - x0) / span - 0.5, cy = (rig.target.y - y0) / span - 0.5;
     if (near) for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) want.push([Math.hypot(x - cx, y - cy), x, y]);
     want.sort((a, b) => a[0] - b[0]);
-    const show = this.u.uShow.value as number[], on = [show.slice(0, 9), show.slice(9, 13), show.slice(13)].map((s) => s.some((v) => v > 0.004));
+    const show = this.u.uShow.value as number[], on = [show.slice(0, 9), show.slice(9, 13), show.slice(13)].map((s, g) => s.some((v) => v > 0.004) && (g === 2 || rig.dist < (g ? 5.5e-4 : 4e-4)));
     const lids = rig.dist > 60e-6, t0 = performance.now();
     this.rects = 0;
     for (const [, x, y] of want) {
@@ -177,7 +181,7 @@ export class Die {
 
   /** Upper layers dissolve as the camera sinks towards them, so there is always a way further down. */
   private peel(rig: Rig): void {
-    const show = this.u.uShow.value as number[], d = rig.dist * 1e6;
+    const show = this.u.uShow.value as number[], d = rig.dist * 1e6 / (1 + 1.6 * this.over);
     const gone: [LayerName[], number, number][] = [
       [['met5', 'via4'], 45, 70], [['met4', 'via3'], 26, 42], [['met3', 'via2'], 15, 24], [['met2', 'via'], 8, 13], [['met1', 'mcon'], 4.2, 7], [['li1'], 1.6, 2.6], [['licon'], 0.9, 1.4]];
     show.fill(1);

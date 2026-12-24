@@ -5,9 +5,11 @@ import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
 import { MemoryMap } from './data/memory.ts';
 import { pads as landings } from './data/pads.ts';
 import { CARTS, type Cart } from './games/index.ts';
+import { sizeOf } from './lang/ast.ts';
 import { compile } from './lang/index.ts';
 import type { Chip } from './sim/chip.ts';
 import type { FromSim, SimFrame, ToSim } from './sim/worker.ts';
+import { BitMarks } from './ui/bits.ts';
 import { Breaker } from './ui/breaker.ts';
 import { Editor, fromLink, titleOf } from './ui/editor.ts';
 import { Hud, TURTLE } from './ui/hud.ts';
@@ -67,10 +69,16 @@ async function start() {
     last = m; die.setState(m.level, m.busy, m.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level);
   };
   const linked = await fromLink(location.hash), mine = (source: string): Cart => ({ id: 'own', title: titleOf(source), source, a: '#274a86', b: '#67b7d1', how: 'Your own program.' });
-  let cart = linked === undefined ? CARTS[0] : mine(linked), first = compile(CARTS[0].source).bytes;
-  try { first = compile(cart.source).bytes; } catch { /* the editor will say what is wrong with it */ }
+  let cart = linked === undefined ? CARTS[0] : mine(linked), built = compile(CARTS[0].source);
+  try { built = compile(cart.source); } catch { /* the editor will say what is wrong with it */ }
   toy.setCart(cart.title, cart.a, cart.b);
-  send({ t: 'init', chip, delay: new Uint8Array(delay), program: first });
+  send({ t: 'init', chip, delay: new Uint8Array(delay), program: built.bytes });
+  /** What does the running program keep at this address? */
+  const whatIs = (a: number): string => {
+    if (a >= built.codeStart && a < built.bytes.length) { const f = [...built.fnStart].filter(([, at]) => at <= a).sort((p, q) => q[1] - p[1])[0]; return f ? `the instructions of ${f[0]}()` : 'the program'; }
+    const s = built.symbols.filter((k) => k.addr <= a && a < k.addr + sizeOf(k.t)).pop(); if (s) return s.name.startsWith('__') ? 'the library’s own notes' : `the variable ${s.name}`;
+    return a < built.codeStart ? 'the program’s artwork and tables' : a > 0x1f00 ? 'the stack, or nothing at all' : 'nothing in particular';
+  };
 
   const canvas = stage.renderer.domElement; canvas.className = 'world';
   // --- words and tools ---
@@ -82,23 +90,25 @@ async function start() {
       if (on && name !== 'sound') for (const other of ['games', 'break', 'code', 'tour']) if (other !== name && hud.tools.get(other)!.getAttribute('aria-pressed') === 'true') { hud.press(other, false); shut(other); }
       if (name === 'tour') { if (on) { paused = false; const seen: SimFrame[] = [], look = setInterval(() => { if (last) seen.push(last); if (seen.length < 6) return; clearInterval(look); if (hud.tools.get('tour')!.getAttribute('aria-pressed') === 'true' && tour.start(seen, seen[5])) document.body.classList.add('touring'); }, 130); } else tour.stop(); }
       if (name === 'games') shelf.show(on);
-      if (name === 'code') { editor.show(on).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e))); if (on) editor.open(cart.source); }
+      if (name === 'code') { if (!on) marks.clear(); editor.show(on).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e))); if (on) editor.open(cart.source); }
       document.body.classList.toggle('busy', ['games', 'break', 'code'].some((t) => hud.tools.get(t)!.getAttribute('aria-pressed') === 'true'));
       hud.hint(undefined);
       if (name === 'sound') { send({ t: 'sound', on }); if (on) speaker.start().catch((e: unknown) => { hud.press('sound', false); hud.hint(`No sound: ${e instanceof Error ? e.message : String(e)}`); }); else speaker.stop(); }
       if (name === 'break') { breaking = on; canvas.style.cursor = on ? 'crosshair' : ''; breaker.show(on); } },
   });
   const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(place(x, y), 1.9e-6), project: (x, y) => project(x, y), transistors: countTransistors(layout) });
-  const shut = (name: string) => { if (name === 'tour') tour.stop(); if (name === 'games') shelf.show(false); if (name === 'code') void editor.show(false); if (name === 'break') { breaking = false; canvas.style.cursor = ''; breaker.show(false); } };
-  const insert = (c: Cart, program = compile(c.source).bytes) => {
-    const same = c.id === 'own' && cart.id === 'own' && c.title === cart.title; cart = c; shelf.mark(c);
-    if (same) send({ t: 'cart', program }); else toy.setCart(c.title, c.a, c.b, () => send({ t: 'cart', program }));
+  const shut = (name: string) => { if (name === 'tour') tour.stop(); if (name === 'games') shelf.show(false); if (name === 'code') { void editor.show(false); marks.clear(); } if (name === 'break') { breaking = false; canvas.style.cursor = ''; breaker.show(false); } };
+  const insert = (c: Cart, made = compile(c.source)) => {
+    const program = made.bytes, same = c.id === 'own' && cart.id === 'own' && c.title === cart.title; cart = c; shelf.mark(c);
+    const go = () => { built = made; send({ t: 'cart', program }); };
+    if (same) go(); else toy.setCart(c.title, c.a, c.b, go);
   };
   const shelf = new Shelf(hud.root, (c) => { insert(c); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }, () => { hud.press('games', false); shelf.show(false); hud.tools.get('code')!.click(); });
   shelf.mark(cart);
+  const marks = new BitMarks(document.body, memory);
   const editor = new Editor(hud.root, memory, {
-    run: (program) => insert(mine(editor.source), program), close: () => hud.tools.get('code')!.click(),
-    visit: (bit) => { const s = memory.spot(bit + 15); dive.visit(place(s.x, s.y), 2.6e-5); },
+    run: (made) => insert(mine(editor.source), made), close: () => hud.tools.get('code')!.click(),
+    visit: (address, size) => { const s = marks.show(address, size); dive.visit(place(s.x, s.y), 2.1e-4); },
   });
   if (linked !== undefined) setTimeout(() => hud.tools.get('code')!.click(), 900);
   hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in' : 'Scroll to fall in');
@@ -174,7 +184,12 @@ async function start() {
     dive.zoom(0.45, nx, ny);
   }
 
-  dive.magnet = (x, y) => { if (rig.dist < 2e-8) return dive.site; const [u, v] = spot({ x, y }), f = find.fetNear(u, v, 500) ?? find.fetNear(u, v, 2600); return f && { x: DIE.x + ((f.x0 + f.x1) / 2 - layout.w / 2) * UNIT, y: DIE.y + ((f.y0 + f.y1) / 2 - layout.h / 2) * UNIT }; };
+  // Zooming in, drift towards something worth seeing: a gate, a memory cell, and at last one transistor.
+  dive.magnet = (x, y) => {
+    if (rig.dist < 2e-8) return dive.site;
+    const [u, v] = spot({ x, y }), here = find.memoryAt(u, v) >= 0 ? find.bitNear(u, v) : undefined, f = here ?? find.fetNear(u, v, 500) ?? find.fetNear(u, v, 2600) ?? find.fetNear(u, v, 9000); if (!f) return undefined;
+    return 'x0' in f ? place((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2) : place(f.x, f.y);
+  };
 
   { const f = find.fetNear(layout.w * 0.47, layout.h * 0.5, 900)!; deep.slicing((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); dive.site = deep.siteNear(deep.anchor.x); }
 
@@ -207,16 +222,20 @@ async function start() {
     if (rig.dist < 5e-6 && rig.dist > 2e-8) { const [x, y] = spot(rig.target); deep.slicing(x, y); }
     if (rig.dist < 2e-7 && rig.dist > 3e-9) dive.site = deep.siteNear(rig.target.x);
     deep.update(rig, dt, innerHeight);
+    die.over += ((find.memoryAt(...spot(rig.target)) >= 0 ? 1 : 0) - die.over) * Math.min(1, dt * 5);
     die.group.visible = rig.dist > 5e-9; die.paintMap(stage.renderer, 6); if (die.group.visible) die.update(rig, innerHeight);
 
-    const o = along(rig.dist, [[1.2e-6, 0], [2.4e-6, 1], [1.6e-5, 1], [4e-5, 0]]); outline.visible = inst >= 0 && o > 0.01;
-    if (outline.visible) { const b = find.cellBox(inst), z = (STACK.li1[0] + 0.15) * 1000 / UNIT_NM, p = outline.geometry.getAttribute('position'); [[0, 1], [2, 1], [2, 3], [0, 3]].forEach(([i, j], k) => p.setXYZ(k, b[i], b[j], z)); p.needsUpdate = true; outline.material.opacity = o * 0.8; }
+    const o = along(rig.dist, [[1.2e-6, 0], [2.4e-6, 1], [1.6e-5, 1], [4e-5, 0]]), bitHere = o > 0.01 && inst < 0 ? find.bitNear(...spot(rig.target)) : undefined; outline.visible = (inst >= 0 || !!bitHere) && o > 0.01;
+    if (outline.visible) { const b = bitHere?.box ?? find.cellBox(inst), z = (STACK.li1[0] + 0.15) * 1000 / UNIT_NM, p = outline.geometry.getAttribute('position'); [[0, 1], [2, 1], [2, 3], [0, 3]].forEach(([i, j], k) => p.setXYZ(k, b[i], b[j], z)); p.needsUpdate = true; outline.material.opacity = o * 0.8; }
 
     if (last) {
-      hud.say(tour.saying ?? describe({ width: viewWidth(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: spot(rig.target), broken: inner.count }));
+      const m = inst < 0 && rig.dist < 9e-5 && rig.dist > 1e-7 ? find.bitNear(...spot(rig.target)) : undefined;
+      let bit: { value: number; what: string } | undefined;
+      if (m) { const at = memory.address(find.memoryAt(...spot(rig.target)), m.bit); bit = { value: last.ram[memory.simByte(at.byte)] >> at.bit & 1, what: whatIs(at.byte) }; }
+      hud.say(tour.saying ?? describe({ width: viewWidth(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: spot(rig.target), broken: inner.count, bit }));
       hud.screen(last, rig.far < 0.028 || rig.home.s !== 1 && rig.dist > 1.6e-9);
     }
-    if (last) editor.update(last, paused || hz < 100);
+    if (last) { editor.update(last, paused || hz < 100); marks.update(last, project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6); }
     hud.update(now, viewWidth(), stage.day, paused ? 'Time is stopped' : hz >= FULL * 0.98 ? `Real time: ${FULL.toLocaleString('en')} ticks a second` : cap(secondOf(hz)), paused);
     hover(); breaker.update();
     stage.render(); requestAnimationFrame(loop);

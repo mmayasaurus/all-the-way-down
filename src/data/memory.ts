@@ -23,6 +23,8 @@ export class MemoryMap {
     const c = turn(r, 312, 197), [x, y] = turn(b.rot, at[i * 2] + c[0], at[i * 2 + 1] + c[1]);
     return { x: b.x / 5 + x, y: b.y / 5 + y };
   }
+  /** The program's name for a memory cell: which byte, and which bit of it. */
+  address(block: number, bit: number): { byte: number; bit: number } { return { byte: this.blockOf.indexOf(block) * 2048 + (bit >> 3), bit: bit & 7 }; }
   /** Where the simulator keeps this byte. */
   simByte(address: number): number { return this.simBank[this.blockOf[address >> 11 & 3]] * 2048 + (address & 2047); }
   read(ram: Uint8Array, address: number, size: number, signed = true): number {

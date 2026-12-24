@@ -8,9 +8,9 @@ import type { SimFrame } from '../sim/worker.ts';
 
 export interface EditorHooks {
   /** put this program in the console */
-  run(program: Uint8Array, title: string): void;
-  /** fly to some bits of memory */
-  visit(bit: number): void;
+  run(program: Compiled): void;
+  /** go and look at a variable in the memory */
+  visit(address: number, size: number): void;
   close(): void;
 }
 type View = import('@codemirror/view').EditorView;
@@ -95,7 +95,7 @@ export class Editor {
       const p = (this.program = compile(this.source)); this.mark?.(1, undefined, 1);
       this.status.classList.remove('bad');
       this.status.textContent = `${p.bytes.length.toLocaleString('en')} of 8,192 bytes, compiled in ${Math.max(1, Math.round(performance.now() - t0))} ms.`;
-      this.list(p); if (run) this.hooks.run(p.bytes, titleOf(this.source));
+      this.list(p); if (run) this.hooks.run(p);
     } catch (e) {
       if (!(e instanceof CompileError)) throw e;
       this.status.classList.add('bad'); this.status.textContent = `Line ${e.line}: ${e.message}.`; this.mark?.(e.line, e.message, e.col);
@@ -109,7 +109,7 @@ export class Editor {
     const lead = document.createElement('span'); lead.textContent = 'In memory now:'; this.vars.append(lead);
     for (const s of mine) {
       const b = document.createElement('button'), v = document.createElement('b'); b.append(`${s.name} `, v); b.title = `See the ${s.size * 8} cells that hold ${s.name}`;
-      b.addEventListener('click', () => this.hooks.visit(s.at * 8)); this.vars.append(b); this.cells.push({ el: v, at: s.at, size: s.size, was: NaN });
+      b.addEventListener('click', () => this.hooks.visit(s.at, s.size)); this.vars.append(b); this.cells.push({ el: v, at: s.at, size: s.size, was: NaN });
     }
   }
   private lineShown = 0;
