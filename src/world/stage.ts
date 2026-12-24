@@ -76,7 +76,7 @@ export class Stage {
     this.sky.material.uniforms.uDay.value = this.day; this.floor.material.uniforms.uDay.value = this.day;
     rig.placeHome(this.floor, 0, 0, (Z.ground - 0.4) * MM, MM); this.floor.visible = this.day > 0.01;
     this.sun.intensity = 0.22 + 2.08 * this.day; this.scene.environmentIntensity = 0.22 + 0.50 * this.day;
-    this.bloom.strength = 0.5 * (1 - this.day); this.bloom.enabled = this.day < 0.98;
+    this.bloom.strength = 0.5 * (1 - this.day) * (1 - 0.75 * ramp(rig.dist, 0.006, 0.02)); this.bloom.enabled = this.day < 0.98;
     this.renderer.toneMappingExposure = 1.25 - 0.25 * this.day;
   }
   render(): void { this.composer.render(); }

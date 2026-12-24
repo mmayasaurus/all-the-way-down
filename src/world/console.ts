@@ -156,7 +156,7 @@ export class Handheld {
     this.add(tg, this.traceMat);
 
     // Small parts: capacitors by the power pins, a crystal, resistors, two lights.
-    const tan = new THREE.MeshStandardMaterial({ color: 0xb98d5e, roughness: 0.5 }), tin = new THREE.MeshStandardMaterial({ color: 0xd8dade, metalness: 1, roughness: 0.28 }), dark = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.45 });
+    const tan = new THREE.MeshStandardMaterial({ color: 0xb98d5e, roughness: 0.5 }), tin = new THREE.MeshStandardMaterial({ color: 0xd8dade, metalness: 1, roughness: 0.45, envMapIntensity: 0.8 }), dark = new THREE.MeshStandardMaterial({ color: 0x15161a, roughness: 0.45 });
     const smd = (x: number, y: number, w: number, d: number, hgt: number, body: THREE.Material, flip = false) => {
       const g2 = new THREE.Group(); g2.position.set(x, y, Z.boardTop); if (flip) g2.rotation.z = Math.PI / 2; this.group.add(g2);
       this.add(new THREE.BoxGeometry(w * 0.6, d, hgt), body, 0, 0, hgt / 2, g2);
@@ -194,7 +194,7 @@ export class Handheld {
     const win = this.add(new THREE.CircleGeometry(R, 64), glass, 0, 0, top - 0.25, g); win.renderOrder = 20;
 
     // Legs, bond fingers and the gold wires between them and the pads of the die.
-    const legs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), gold, 80), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
+    const legs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0xffc766, metalness: 1, roughness: 0.5, envMapIntensity: 0.85 }), 80), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), zAxis = new THREE.Vector3(0, 0, 1);
     const wires: number[] = [], idx: number[] = [];
     let n = 0;
     const dirs: [side: 'n' | 'e' | 's' | 'w', ang: number][] = [['s', 0], ['e', Math.PI / 2], ['n', Math.PI], ['w', -Math.PI / 2]];

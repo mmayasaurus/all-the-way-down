@@ -41,8 +41,15 @@ void main() {
   bool gate = k >= 5;
   vec3 c;
   if (deep < 0.0) {
-    if (!gate || deep < -4.1) discard;                              // the gate's insulator: 4 nm of glass
-    c = vec3(0.42, 0.62, 0.70);
+    if (gate) {
+      if (deep < -4.1) discard;                                     // the gate's insulator: 4 nm of glass
+      c = vec3(0.42, 0.62, 0.70);
+    } else {
+      // Either side of a gate leans a sliver of nitride, which kept the source and drain at arm's length while they were made.
+      float in_ = -dist.x; if (k == 0 || k > 2 || in_ < 0.0 || in_ > 48.0 || -dist.y < in_ + 12.0) discard;
+      float out_ = length(vec2(in_ / 46.0, max(0.0, -deep - 60.0) / 115.0)) - 1.0; if (out_ > 0.0) discard;
+      c = mix(vec3(0.090, 0.135, 0.190), vec3(0.24, 0.34, 0.43), smoothstep(-0.30, 0.0, out_)) * (0.8 + 0.4 * smoothstep(170.0, 0.0, -deep));
+    }
   } else {
     vec3 body = well ? vec3(0.085, 0.050, 0.150) : vec3(0.030, 0.050, 0.130);
     body *= 1.25 - 0.55 * smoothstep(0.0, 900.0, deep);
@@ -259,7 +266,7 @@ export class Deep {
     const tx = (rig.target.x - this.anchor.x) / NM, dn = d / NM, px = rig.pixel(height) / NM, uf = this.face.material.uniforms, open = 1 - sweep;
     // the cut face
     this.face.visible = open > 0.02 && d > 2e-9;
-    const top = 6, bottom = -Math.min(2600, dn * 3.2), w = dn * 9;
+    const top = 180, bottom = -Math.min(2600, dn * 3.2), w = dn * 9;
     this.face.scale.set(w, 1, top - bottom); this.face.position.set(tx, atomic > 0 ? 1.3 : -dn * 4e-4 - sweep * 5 * dn, (top + bottom) / 2);
     // The shader wants positions in nanometres, so undo the stretch there.
     uf.uPx.value = px; uf.uTime.value = this.time; uf.uAtoms.value = atomic; uf.uShow.value = Math.min(1, open * 1.6);

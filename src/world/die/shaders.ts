@@ -79,12 +79,13 @@ flat out vec4 vState;
 flat out float vShow;
 out vec4 vEdge;
 flat out vec4 vCut;
+out vec3 vAt;
 void main() {
   int net = int(info & 0x3ffffu), layer = int((info >> 18) & 31u), cut = int((info >> 23) & 15u);
   if (layer == 19 && net == 65535) cut = 15;      // the drawings in the top metal are made of touching pieces
   float show = uShow[layer];
   vShow = show;
-  vState = vec4(0.0); vFace = face; vLayer = layer; vEdge = vec4(0.0); vCut = vec4(0.0); vView = vec3(0.0); vZ = 0.0;
+  vState = vec4(0.0); vFace = face; vLayer = layer; vEdge = vec4(0.0); vCut = vec4(0.0); vView = vec3(0.0); vZ = 0.0; vAt = vec3(0.0);
   if (show <= 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec4 r = vec4(rect);
   if (r.w <= uCutHere) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -94,7 +95,7 @@ void main() {
   vec3 p = vec3(mix(r.x, r.z, corner.x), mix(r.y, r.w, corner.y), mix(uZ[layer * 2], uZ[layer * 2 + 1], corner.z));
   vEdge = vec4(corner.xy * size, (1.0 - corner.xy) * size);
   vCut = vec4(ivec4(cut & 1, cut >> 1 & 1, cut >> 2 & 1, cut >> 3 & 1));
-  vZ = p.z;
+  vZ = p.z; vAt = p;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vView = mv.xyz;
   gl_Position = projectionMatrix * mv;
@@ -111,10 +112,20 @@ flat in vec4 vState;
 flat in float vShow;
 in vec4 vEdge;
 flat in vec4 vCut;
+in vec3 vAt;
 uniform mat4 uViewRot;         // from camera space back to chip space
 uniform float uPx;             // units per pixel at the focus
 uniform float uFocusZ;
 out vec4 color;
+
+vec2 hash2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+/** The crystal grains a deposited film is made of: how far to the nearest border, and two numbers that belong to this grain. */
+vec3 grain(vec2 p) {
+  vec2 i = floor(p), f = p - i, best = vec2(0.0), id = vec2(0.0); float near = 9.0, edge = 9.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(x, y), r = g + 0.15 + 0.7 * hash2(i + g) - f; float d = dot(r, r); if (d < near) { near = d; best = r; id = i + g; } }
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) { vec2 g = vec2(x, y), r = g + 0.15 + 0.7 * hash2(i + g) - f; if (dot(r - best, r - best) > 1e-5) edge = min(edge, dot(0.5 * (best + r), normalize(r - best))); }
+  return vec3(edge, hash2(id + 17.0));
+}
 
 void main() {
   float alpha = 1.0;
@@ -133,7 +144,16 @@ void main() {
     vec4 k = 1.0 - smoothstep(vec4(0.0), vec4(w), e);
     n = normalize(vec3(k.z - k.x, k.w - k.y, 1.15));
   }
+  // Close enough, and the films are not smooth: polysilicon is a jumble of little crystals, metal one of bigger ones.
+  vec3 g = vec3(9.0, 0.5, 0.5); float fine = 0.0;
+  if (vLayer >= 7 && uPx < 2.4) {
+    float size = vLayer == 7 ? 13.0 : vLayer == 8 ? 17.0 : 44.0;                    // in units of 5 nm
+    vec2 q = n.z > 0.5 ? vAt.xy : abs(vFace.x) > 0.5 ? vAt.yz : vAt.xz;
+    fine = smoothstep(0.17, 0.05, uPx / size) * smoothstep(0.004, 0.012, uPx);
+    if (fine > 0.0) { g = grain(q / size + float(vLayer) * 7.3); n = normalize(n + (vec3(g.yz, g.y * g.z) - 0.4) * (vLayer == 7 ? 0.55 : 0.22) * fine); }
+  }
   vec3 c = surface(vLayer, n, v, vZ, vState);
+  if (fine > 0.0) c *= mix(1.0, (vLayer == 7 ? 0.74 + 0.50 * g.y : 0.90 + 0.18 * g.y) * mix(vLayer == 7 ? 0.62 : 0.84, 1.0, smoothstep(0.0, 0.045 + 1.4 * uPx / (vLayer == 7 ? 13.0 : 44.0), g.x)), fine);
   // Deeper things sit in the shade of what is above them.
   float shade = mix(0.42, 1.0, smoothstep(0.0, 1300.0, vZ + max(0.0, 900.0 - uFocusZ)));
   c *= vFace.z > 0.5 ? shade : shade * 0.55;
