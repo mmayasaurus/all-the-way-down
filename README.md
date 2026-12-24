@@ -69,7 +69,6 @@ That is the claim worth doubting, so there are tests for it.
 - The slow-motion simulator, which plays each gate at its own speed, ends every tick with every wire where
   the fast one says it should be.
 - It does not matter what the flip-flops and memory hold when the power comes on.
-
 - The compiled gates agree with a second, deliberately plodding simulator on every wire, with the chip whole
   and with random damage.
 
@@ -84,6 +83,9 @@ npm install
 npm run dev      # http://localhost:5199
 npm test
 ```
+
+With that running, `node scripts/check.ts` opens a browser and uses the page the way a visitor would, and
+`node scripts/mischief.ts` does so in the most awkward order.
 
 It was built with Node 22 and 24. The chip files are in the repository, so you do not need any chip tools.
 To build the chip again you need Docker and patience: see [docs/CHIP.md](docs/CHIP.md).

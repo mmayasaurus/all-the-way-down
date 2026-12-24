@@ -89,6 +89,8 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 
 .hint { left: 50%; bottom: calc(var(--gap) + 4px); transform: translateX(-50%); padding: 9px 18px; border-radius: 999px; background: color-mix(in oklab, var(--veil) 72%, transparent); font-weight: 620; white-space: nowrap; transition: opacity 0.5s; }
 .hint.off { opacity: 0; }
+@media (min-width: 721px) and (max-width: 959px) and (min-height: 500px) { .hint:not(.long) { left: var(--gap); transform: none; bottom: calc(var(--gap) + 190px); } }
+@media (min-width: 960px) and (max-width: 1320px), (min-width: 721px) and (max-width: 959px) and (max-height: 499px) { .hint:not(.long) { left: auto; right: calc(var(--gap) + 170px); transform: none; } }      /* clear of the words on the left and the little screen on the right */
 .hint.long { top: calc(var(--gap) + 56px); bottom: auto; width: min(29rem, 88vw); white-space: normal; text-align: center; border-radius: 16px; padding: 12px 18px; }
 
 .tag { left: 0; top: 0; padding: 4px 10px 5px; border-radius: 7px; background: #0b141bdd; color: #eaf5f0; font-size: 13.5px; font-weight: 560; line-height: 1.3; white-space: nowrap; opacity: 0; transition: opacity 0.15s; will-change: transform; }
@@ -117,6 +119,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
   .mini.two canvas { width: 88px; height: 88px; } .mini.lone .mine { display: none; } /* the console itself is that one */
   .hint { bottom: calc(224px + env(safe-area-inset-bottom)); }
 }
+@media (max-width: 380px) { .hint { bottom: calc(256px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 
 /* Panels: moulded plastic, the colour of the console's own shell. */

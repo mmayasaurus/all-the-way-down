@@ -10,6 +10,8 @@ export const SHRINK = 1e-9;
 const LOW = 0.47e-9, HIGH = 0.52;
 /** From here down the chip can be made out, and pointing at a part of it means something. */
 const REACH = 0.02;
+/** Further away than this you are turning a toy in your hands; nearer, you are sliding a map around. */
+export const TOY = 0.13;
 /** Below this, a fall that nobody steers starts to drift towards the chip. */
 const BOARD = 0.035;
 
@@ -132,7 +134,7 @@ export class Dive {
       if (this.flight) { h.x = rig.target.x; h.y = rig.target.y; }
       let centre = 0, pick: { x: number; y: number } | undefined;                                    // how much to bring the magnet's pick to the middle of the view
       // The chip is a speck on the board, and most of its rim is empty. Somebody who only scrolls should still land among the gates.
-      if (next > BOARD && !this.flight) this.led = false;
+      if (next > TOY && !this.flight) this.led = false;
       if (f < 1 && next < BOARD && next > 3e-9 && !this.led && !this.flight) { const k = 1 - along(next, [[0.006, 0], [BOARD, 1]]); h.x += (this.heart.x - h.x) * k; h.y += (this.heart.y - h.y) * k; centre = k; }
       if (f < 1 && next < 1.6e-4 && !this.flight) { const m = this.magnet?.(h.x, h.y, !this.led), k = 1 - along(next, [[3e-6, 0], [3e-5, 0.72], [1.6e-4, 1]]); if (m) { pick = m; h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; centre = Math.max(centre, k); } }
       if (f < 1) { const g = Math.min(1, (1 - f) * (1 + 2.6 * centre)); rig.target.x += (h.x - rig.target.x) * g; rig.target.y += (h.y - rig.target.y) * g; rig.target.z += (h.z - rig.target.z) * (1 - f);

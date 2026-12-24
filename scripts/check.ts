@@ -86,6 +86,8 @@ await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement
 const fall = async (to: number) => { for (let i = 0; i < 90 && await page.evaluate(() => (window as never as { dive: { goal: number } }).dive.goal) > to; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(50); } await page.waitForTimeout(1500); };
 await page.mouse.move(60, 200); await fall(6e-7); const landed = await page.evaluate(() => document.querySelector('.caption')!.textContent!); ok('a fall that nobody steers ends at a transistor', landed.startsWith('A switch with no moving parts'), landed.slice(0, 60));
 await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500); await page.mouse.move(640, 400); await fall(2.2e-3); await page.mouse.move(900, 190); await fall(1.6e-5); const chosen = await caption(); ok('pointing at a memory goes there', chosen === 'One bit, held in a loop', chosen);
+await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500); await page.mouse.move(640, 400); await fall(0.06); await page.mouse.down(); await page.mouse.move(640, 700, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(600); await fall(4e-3);
+const slid = await page.evaluate(() => { const t = (window as never as { rig: { target: { x: number; y: number } } }).rig.target; return Math.hypot(t.x, t.y + 0.013) * 1000; }); ok('sliding the board aside is respected', slid > 15, `${slid.toFixed(0)} mm from the chip`);
 await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500);
 
 // Changing your mind in the middle of a flight.

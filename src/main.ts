@@ -184,7 +184,7 @@ async function start() {
   dive.pilot = (dt) => { if (!guide.on) return false; guide.fly(dt); return true; };
   if (linked !== undefined) setTimeout(() => hud.click('code'), 900);
   if (stage.soft) hud.hint('Your browser is drawing this without the graphics card. Switch on hardware acceleration in its settings, and it will run smoothly.', true);
-  else hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in, or press A to play' : 'Scroll to fall in, or play with the arrow keys and A');
+  else hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in, or press A to play' : innerWidth > 1320 ? 'Scroll to fall in, or play with the arrow keys and A' : 'Scroll to fall in, or press A to play');
   let greeting = !stage.soft;
 
   // --- hands ---

@@ -1,4 +1,4 @@
-import type { Dive } from '../world/dive.ts';
+import { type Dive, TOY } from '../world/dive.ts';
 import { toView } from '../world/atlas.ts';
 import { KEYS, MM, Z } from '../world/places.ts';
 import type { Rig } from '../world/rig.ts';
@@ -20,8 +20,6 @@ const MAP: Record<string, number> = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, A
 const HOME: Record<string, number> = { a: 16, b: 32 };
 /** Keys that slide the view, once it is near enough to slide: right and down, in screen heights a second. */
 const WALK: Record<string, [number, number]> = { w: [0, 0.7], a: [0.7, 0], s: [0, -0.7], d: [-0.7, 0] };
-/** Further away than this you are turning a toy in your hands; nearer, you are sliding a map around. */
-const TOY = 0.13;
 
 export class Hands {
   /** where the mouse or the one finger is; undefined when nothing is pointing */

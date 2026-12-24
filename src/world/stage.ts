@@ -29,6 +29,8 @@ export class Stage {
     canvasParent.append(r.domElement);
     const gl = r.getContext(), who = gl.getExtension('WEBGL_debug_renderer_info'); this.soft = !!who && /swiftshader|llvmpipe|basic render/i.test(String(gl.getParameter(who.UNMASKED_RENDERER_WEBGL)));
     this.scene.environment = daylight(r);
+    // A browser may throw a page's pictures away while nobody is looking. Most are drawn anew as they are needed; the light is not.
+    r.domElement.addEventListener('webglcontextrestored', () => { this.scene.environment = daylight(r); });
     this.sun.position.set(-0.5, 0.9, 1.6); this.scene.add(this.sun);
 
     this.sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
