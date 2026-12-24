@@ -84,7 +84,10 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
   .tools { right: 0; left: 0; top: auto; bottom: max(10px, env(safe-area-inset-bottom)); justify-content: center; gap: 0; }
   .tools button { padding: 11px 10px; }
   .caption { bottom: calc(66px + env(safe-area-inset-bottom)); width: calc(100vw - 2 * var(--gap)); font-size: 15px; }
-  .gauge { height: 38vh; transform: translateY(-62%); }
+  .gauge { height: 38vh; transform: translateY(-62%); width: 74px; }
+  .gauge button.mark:not(.here) { color: transparent; }
+  .gauge button.mark::after { background: var(--ink); }
+  .caption .pace { flex-wrap: wrap; row-gap: 6px; }
   .mini { bottom: auto; top: calc(var(--gap) + 34px); left: var(--gap); right: auto; text-align: left; width: 104px; }
   .mini canvas { width: 104px; height: 104px; }
   .hint { bottom: calc(210px + env(safe-area-inset-bottom)); }

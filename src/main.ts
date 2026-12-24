@@ -60,7 +60,7 @@ async function start() {
   // --- the simulation ---
   const speaker = new Speaker(), worker = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' });
   const send = (m: ToSim) => worker.postMessage(m);
-  let last: SimFrame | undefined, keys = 0, paused = false, breaking = false;
+  let last: SimFrame | undefined, keys = 0, paused = false, breaking = false, rushing = false, rewinding = false;
   worker.onmessage = (e: MessageEvent<FromSim>) => {
     const m = e.data;
     if (m.t === 'error') { fail(m.message); return; }
@@ -85,7 +85,7 @@ async function start() {
   const viewWidth = () => rig.dist * 2 * Math.tan((rig.camera.fov * Math.PI) / 360);
   const fly = (width: number) => { dive.goal = width / (2 * Math.tan((rig.camera.fov * Math.PI) / 360)); dive.aim(width < 2e-3 ? undefined : { x: 0, y: 0 }); };
   const hud = new Hud(document.body, {
-    fly, home: () => fly(0.24), pause: () => { paused = !paused; }, step: () => send({ t: 'step' }),
+    fly, home: () => fly(0.24), pause: () => { paused = !paused; }, rush: () => { rushing = !rushing; }, rewind: (on) => { if (on !== rewinding) { rewinding = on; send({ t: 'rewind', on }); } }, step: () => send({ t: 'step' }),
     tool: (name, on) => {
       if (on && name !== 'sound') for (const other of ['games', 'break', 'code', 'tour']) if (other !== name && hud.tools.get(other)!.getAttribute('aria-pressed') === 'true') { hud.press(other, false); shut(other); }
       if (name === 'tour') { if (on) { paused = false; const seen: SimFrame[] = [], look = setInterval(() => { if (last) seen.push(last); if (seen.length < 6) return; clearInterval(look); if (hud.tools.get('tour')!.getAttribute('aria-pressed') === 'true' && tour.start(seen, seen[5])) document.body.classList.add('touring'); }, 130); } else tour.stop(); }
@@ -157,11 +157,12 @@ async function start() {
   window.addEventListener('contextmenu', (e) => e.preventDefault());
   const MAP: Record<string, number> = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, ArrowDown: 8, z: 16, x: 32, ' ': 16, Enter: 64, Shift: 128 };
   const key = (down: boolean) => (e: KeyboardEvent) => {
+    if (e.key === 'r' && !(e.target as Element).closest('.panel') && !e.metaKey && !e.ctrlKey) { if (rewinding !== down) { rewinding = down; send({ t: 'rewind', on: down }); } return; }
     if ((e.target as Element).closest('.panel') || e.metaKey || e.ctrlKey) return;
-    if (down && (e.key === '+' || e.key === '=' || e.key === '-')) { tour.stop(); dive.zoom(e.key === '-' ? 1.6 : 0.62, 0, 0); hud.hint(undefined); }
+    if (down && (e.key === '+' || e.key === '=' || e.key === '-')) { tour.stop(); dive.zoom(e.key === '-' ? 1.6 : 0.62); hud.hint(undefined); }
     const b = MAP[e.key]; if (!b || (e.key === ' ' && e.target instanceof HTMLButtonElement)) return; e.preventDefault(); keys = down ? keys | b : keys & ~b;
   };
-  window.addEventListener('keydown', key(true)); window.addEventListener('keyup', key(false)); window.addEventListener('blur', () => { keys = 0; pads.clear(); });
+  window.addEventListener('keydown', key(true)); window.addEventListener('keyup', key(false)); window.addEventListener('blur', () => { keys = 0; pads.clear(); if (rewinding) { rewinding = false; send({ t: 'rewind', on: false }); } });
 
   /** Chip coordinates, in layout units, of a point in the world. */
   const spot = (p: { x: number; y: number }) => [(p.x - DIE.x) / UNIT + layout.w / 2, (p.y - DIE.y) / UNIT + layout.h / 2] as const;
@@ -215,7 +216,7 @@ async function start() {
     rig.placeHome(toy.group, 0, 0, 0, MM);
 
     focus();
-    const cell = inst >= 0 ? find.chipCell(inst) : undefined, hz = paused ? 0 : paceAt(rig.dist), watch = hz < 3 && cell?.p ? cell.p.filter((n) => n > 1 && !clockish.has(n)) : [], wk = watch.join();
+    const cell = inst >= 0 ? find.chipCell(inst) : undefined, hz = paused ? 0 : rushing ? FULL : paceAt(rig.dist), watch = hz < 3 && cell?.p ? cell.p.filter((n) => n > 1 && !clockish.has(n)) : [], wk = watch.join();
     if (hz !== sentPace || wk !== sentWatch) { sentPace = hz; sentWatch = wk; send({ t: 'pace', hz, watch }); }
     if (rig.dist < 5e-5) { const [x, y] = spot(rig.target); inner.solve(find.cellsNear(x, y, (rig.dist / UNIT) * 0.75), last?.level ?? new Uint8Array(chip.nets.length), (n, v) => die.setNode(n, v)); }
     die.ease(dt, hz > 200 ? 0 : Math.min(0.32, Math.max(0.03, 0.0011 / Math.max(hz, 1e-4))));
@@ -232,21 +233,27 @@ async function start() {
       const m = inst < 0 && rig.dist < 9e-5 && rig.dist > 1e-7 ? find.bitNear(...spot(rig.target)) : undefined;
       let bit: { value: number; what: string } | undefined;
       if (m) { const at = memory.address(find.memoryAt(...spot(rig.target)), m.bit); bit = { value: last.ram[memory.simByte(at.byte)] >> at.bit & 1, what: whatIs(at.byte) }; }
-      hud.say(tour.saying ?? describe({ width: viewWidth(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: spot(rig.target), broken: inner.count, bit }));
+      hud.say(tour.saying ?? describe({ width: viewWidth(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: spot(rig.target), broken: inner.count, bit, gate: rig.dist < 3.2e-6 ? gateHere() : undefined }));
       hud.screen(last, rig.far < 0.028 || rig.home.s !== 1 && rig.dist > 1.6e-9);
     }
     if (last) { editor.update(last, paused || hz < 100); marks.update(last, project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6); }
-    hud.update(now, viewWidth(), stage.day, paused ? 'Time is stopped' : hz >= FULL * 0.98 ? `Real time: ${FULL.toLocaleString('en')} ticks a second` : cap(secondOf(hz)), paused);
+    hud.update(now, viewWidth(), stage.day, rewinding && last ? `${Math.max(0, Math.round(last.history))} seconds of the past left` : paused ? 'Time is stopped' : hz >= FULL * 0.98 ? `${innerWidth > 720 ? 'Real time: ' : ''}${FULL.toLocaleString('en')} ticks a second` : cap(secondOf(hz)), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
     hover(); breaker.update();
     stage.render(); requestAnimationFrame(loop);
   };
+  /** The transistor in the middle of the view, and whether it is conducting. */
+  function gateHere(): { p: boolean; on: boolean; cut: boolean } | undefined {
+    const [x, y] = spot(rig.target), f = find.fetNear(x, y, 40); if (!f) return undefined;
+    const v = f.g < die.volts.length ? die.volts[f.g] > 127 : f.g === 1, cut = !!inner.broken.get(f.inst)?.get(f.fet); return { p: f.p, on: !cut && v !== f.p, cut };
+  }
   const clockish = new Set<number>(); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clockish.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }
   /** Move the picture over so that an open panel does not cover what you are looking at. */
   function slide(dt: number) {
     const p = document.querySelector<HTMLElement>('.panel:not([hidden])'), r = p?.getBoundingClientRect(), wide = innerWidth > 720;
-    const x = r && wide ? r.right / 2 : 0, y = r && !wide ? (r.top - innerHeight) / 2 : 0, k = 1 - Math.exp(-dt * 7);
+    const x = r && wide ? r.right / 2 : 0, y = wide ? 0 : r ? (r.top - innerHeight) / 2 : -innerHeight * 0.085, k = 1 - Math.exp(-dt * 7);
     if (Math.abs(x - shiftX) + Math.abs(y - shiftY) < 0.3 && shiftX === x && shiftY === y) return;
     shiftX = Math.abs(x - shiftX) < 0.3 ? x : shiftX + (x - shiftX) * k; shiftY = Math.abs(y - shiftY) < 0.3 ? y : shiftY + (y - shiftY) * k;
+    dive.middle = { nx: (2 * shiftX) / innerWidth, ny: (-2 * shiftY) / innerHeight };
     if (shiftX || shiftY) rig.camera.setViewOffset(innerWidth, innerHeight, -shiftX, -shiftY, innerWidth, innerHeight); else rig.camera.clearViewOffset();
   }
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1);

@@ -23,7 +23,7 @@ export const MARKS: Mark[] = [
   { width: 1e-6, label: '1 µm' }, { width: 1e-7, label: '100 nm' }, { width: 1e-8, label: '10 nm' }, { width: 1e-9, label: '1 nm' }];
 const TOP = Math.log10(0.4), BOTTOM = Math.log10(5e-10);
 
-export interface HudHooks { fly(width: number): void; home(): void; tool(name: string, on: boolean): void; pause(): void; step(): void; }
+export interface HudHooks { fly(width: number): void; home(): void; tool(name: string, on: boolean): void; pause(): void; step(): void; /** run at full speed whatever the depth */ rush(): void; rewind(on: boolean): void; }
 
 export class Hud {
   readonly root = el('div', 'hud');
@@ -35,10 +35,12 @@ export class Hud {
   private readonly paceText = el('span', '');
   private readonly pauseBtn = el('button', '', 'Pause');
   private readonly stepBtn = el('button', '', 'One tick');
+  private readonly rushBtn = el('button', '', 'Full speed');
+  private readonly backBtn = el('button', '', 'Rewind');
   private readonly marks: [Mark, HTMLButtonElement][] = [];
   private readonly turtle = el('div', 'turtle', TURTLE);
   private readonly mini = el('button', 'mini');
-  private readonly miniText = el('span', '', 'Back to the top');
+  private readonly miniText = el('span', '', 'Back up');
   private readonly ctx: CanvasRenderingContext2D;
   private readonly image = new ImageData(128, 128);
   private readonly hintEl = el('div', 'hint');
@@ -59,7 +61,11 @@ export class Hud {
     }
     const cap = el('div', 'caption'), pace = el('div', 'pace');
     this.pauseBtn.addEventListener('click', () => hooks.pause()); this.stepBtn.addEventListener('click', () => hooks.step());
-    pace.append(this.paceText, this.pauseBtn, this.stepBtn); this.stepBtn.hidden = true;
+    this.rushBtn.addEventListener('click', () => hooks.rush()); this.backBtn.title = 'Hold to run time backwards';
+    const back = (on: boolean) => (e: Event) => { if (on) e.preventDefault(); hooks.rewind(on); };
+    this.backBtn.addEventListener('pointerdown', back(true)); for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) this.backBtn.addEventListener(t, back(false));
+    this.backBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hooks.rewind(true); } }); this.backBtn.addEventListener('keyup', back(false));
+    pace.append(this.paceText, this.pauseBtn, this.backBtn, this.rushBtn, this.stepBtn); this.stepBtn.hidden = true;
     this.words.append(this.title, this.body); cap.append(this.words, pace);
     cap.setAttribute('aria-live', 'polite');
     const gauge = el('nav', 'gauge'); gauge.setAttribute('aria-label', 'Depth'); gauge.append(el('div', 'rail'));
@@ -76,7 +82,7 @@ export class Hud {
   hint(text: string | undefined): void { if (text) this.hintEl.textContent = text; this.hintEl.classList.toggle('off', !text); }
   say(w: Words): void { this.next = w; }
 
-  update(now: number, width: number, day: number, pace: string, paused: boolean): void {
+  update(now: number, width: number, day: number, pace: string, paused: boolean, rushing: boolean, slow: boolean): void {
     const s = document.documentElement.style, d = Math.round(day * 50) / 50, deep = Math.min(1, Math.max(0, (TOP - Math.log10(width)) / 4.6));
     s.setProperty('--day', String(d)); s.setProperty('--ink-day-share', String(Math.min(1, Math.max(0, (d - 0.5) * 5)))); s.setProperty('--casual', String(Math.round((1 - deep) * 20) / 20)); s.setProperty('--mono', String(Math.round(Math.max(0, deep - 0.55) * 22) / 20));
     this.name.style.opacity = width > 0.05 ? '1' : '0.0';
@@ -87,7 +93,7 @@ export class Hud {
     this.turtle.style.transform = v < -1e-4 ? 'rotate(180deg)' : 'none';
     for (const [m, b] of this.marks) b.classList.toggle('here', Math.abs(Math.log10(m.width / width)) < 0.5);
     if (this.paceText.textContent !== pace) this.paceText.textContent = pace;
-    this.pauseBtn.textContent = paused ? 'Play' : 'Pause'; this.stepBtn.hidden = !paused;
+    this.pauseBtn.textContent = paused ? 'Play' : 'Pause'; this.stepBtn.hidden = !paused; this.rushBtn.hidden = paused || !(slow || rushing); this.rushBtn.textContent = rushing ? 'Slow down' : 'Full speed'; this.backBtn.hidden = paused || (slow && !rushing);
     const key = this.next.title + this.next.body;
     if (key !== this.shown && now - this.since > 420) {
       const first = !this.shown; this.shown = key; this.since = now; const w = this.next; this.words.classList.add('off');

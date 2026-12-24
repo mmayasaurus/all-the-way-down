@@ -43,6 +43,8 @@ export class Dive {
   private vx = 0;
   private vy = 0;
   private anchor: { nx: number; ny: number } | undefined;
+  /** where the middle of the picture is on the screen, -1 to 1; panels push it aside */
+  middle = { nx: 0, ny: 0 };
   /** size of the die in metres, so we do not wander off it */
   private readonly half: [number, number];
 
@@ -67,7 +69,7 @@ export class Dive {
   dieFocus(d: number): number { return along(d, FOCUS) * um; }
   get onDie(): boolean { const { target: t } = this.rig; return Math.abs(t.x - DIE.x) < this.half[0] * 1.02 && Math.abs(t.y - DIE.y) < this.half[1] * 1.02; }
 
-  zoom(factor: number, nx: number, ny: number): void {
+  zoom(factor: number, nx = this.middle.nx, ny = this.middle.ny): void {
     this.goal *= factor;
     const slack = this.goal / this.rig.dist; if (slack < 0.02 || slack > 50) this.goal = this.rig.dist * (slack < 1 ? 0.02 : 50);
     this.anchor = { nx, ny }; this.goto = undefined; this.flight = undefined;
@@ -105,11 +107,11 @@ export class Dive {
       const want = f.down ? f.dist : f.top, rate = 3.4 * dt, step = Math.max(-rate, Math.min(rate, Math.log(want / rig.dist))); this.goal = rig.dist * Math.exp(step);
       const g = 1 - Math.exp(-dt * (f.down ? 6 : 2.2)); t.x += (f.at.x - t.x) * g; t.y += (f.at.y - t.y) * g;
       if (f.down && Math.abs(step) < rate * 0.98 && Math.hypot(f.at.x - t.x, f.at.y - t.y) < rig.dist * 0.01) this.flight = undefined;
-      this.anchor = { nx: 0, ny: 0 };
+      this.anchor = undefined;
     }
     const next = Math.exp(lerp(Math.log(old), Math.log(this.goal), k));
     if (Math.abs(next / old - 1) > 1e-5) {
-      const f = next / old, a = this.anchor ?? { nx: 0, ny: 0 }, h = this.under(a.nx, a.ny);
+      const f = next / old, a = this.anchor ?? this.middle, h = this.under(a.nx, a.ny);
       if (this.flight) { h.x = rig.target.x; h.y = rig.target.y; }
       let centre = 0;                                    // how much to bring the magnet's pick to the middle of the view
       if (f < 1 && next < 1.6e-4 && !this.flight) { const m = this.magnet?.(h.x, h.y), k = 1 - along(next, [[3e-6, 0], [3e-5, 0.72], [1.6e-4, 1]]); if (m) { h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; centre = k; } }

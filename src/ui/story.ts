@@ -13,6 +13,8 @@ export interface View {
   spot: readonly [number, number]; broken: number;
   /** what the nearest memory cell holds, if we are looking at the memory */
   bit?: { value: number; what: string };
+  /** the transistor in the middle, if we are close enough to single one out */
+  gate?: { p: boolean; on: boolean; cut: boolean };
 }
 let transistors = 0;
 export function countTransistors(layout: Layout): number {
@@ -45,7 +47,7 @@ export function describe(v: View): Words {
   if (!inside && w > 1e-4) return { title: onChip ? 'The edge of the chip' : 'The circuit board', body: onChip ? 'A gold floor, and the gold wires that tie the chip to its package.' : `You are looking at ${size(w)} of it.` };
   if (w > 7e-4) return { title: 'The whole computer', body: `Everything the console does happens on this square, about 2 mm wide. The four big blocks are its memory, all 8 kilobytes of it. The glittering part between them is where it thinks.` };
   const mem = v.find.memoryAt(x, y);
-  if (mem >= 0 && w > 1.2e-7) {
+  if (mem >= 0 && w > 9e-8) {
     if (w > 5e-5) return { title: 'Memory', body: 'Two kilobytes in this block: 16,384 cells in rows and columns, each holding one bit. The game, its score and its variables all live here.' };
     const which = v.bit ? ` This one says ${v.bit.value}. It is part of ${v.bit.what}.` : '';
     if (w < 1.3e-6) return { title: 'A switch, seen end on', body: `The slab on top is the gate, and the pillar of silicon under it is the path it opens and shuts.${which}` };
@@ -56,11 +58,16 @@ export function describe(v: View): Words {
     if (x < 42000 || y < 42000 || x > W - 42000 || y > H - 42000) return { title: 'A landing pad', body: 'The big square is where a gold wire is welded on. Everything around it is protection, so that a spark from your finger does not reach the tiny parts inside.' };
     return { title: 'Five storeys of wire', body: `Bright wires say 1, dark wires say 0, and the ones that flicker are changing as you watch. ${cap(near2(v))} is below.` };
   }
-  if (!c || !block) return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };
-  const cw = cellWords(chip.types[c.t].name);
-  if (w > 1.5e-6) return { title: cw.name, body: `${cw.rule} This one belongs to ${block[0]}, ${block[1]}.` };
-  if (w > 1.2e-7) return { title: 'A switch with no moving parts', body: 'The bar across the middle is the gate. Charge it, and electrons can cross underneath it. Discharge it, and they cannot. Everything above you is made of this.' };
-  return { title: 'Silicon', body: 'Every ball is one atom. This is the bottom: there is nothing smaller here to break.' };
+  if (w > 9e-8 && (!c || !block)) return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };
+  const cw = c ? cellWords(chip.types[c.t].name) : undefined;
+  if (w > 1.5e-6 && cw && block) return { title: cw.name, body: `${cw.rule} This one belongs to ${block[0]}, ${block[1]}.` };
+  if (w > 9e-8) {
+    const g = v.gate, who = g?.p ? 'gaps where electrons are missing' : 'electrons';
+    if (g?.cut) return { title: 'You cut this one', body: 'Whatever its gate says, nothing will ever cross here again. Tap it with the Break tool to join it up.' };
+    return { title: 'A switch with no moving parts', body: `The bar across the middle is the gate. ${g?.p ? 'When it is at 0,' : 'When it is at 1,'} a bridge of ${who} forms underneath and current can cross.${g ? ` Right now it is ${g.on ? 'on' : 'off'}.` : ''} Everything above you is made of this.` };
+  }
+  const reach = w > 1.4e-8 ? 'The band of red and white across the view is glass, four millionths of a millimetre thick. It is all that keeps the gate apart from the silicon.' : w > 1.3e-9 ? 'Every ball is one atom. One of them is not silicon. It was put there on purpose, because a sprinkling of the wrong atoms is what makes silicon do as it is told.' : 'It is consoles all the way down.';
+  return { title: w > 1.4e-8 ? 'You can see the atoms from here' : w > 1.3e-9 ? 'Silicon' : 'Oh. It’s you again', body: reach };
 }
 function near2(v: View): string {
   const i = v.find.cellsNear(v.spot[0], v.spot[1], 2500).find((k) => v.find.chipCell(k)), c = i === undefined ? undefined : v.find.chipCell(i);
