@@ -44,7 +44,7 @@ export class Handheld {
       vertexShader: 'in float net; flat out float vNet; out float vAlong; in float along; void main(){ vNet = net; vAlong = along; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `precision highp float; flat in float vNet; in float vAlong; uniform sampler2D uState; uniform float uDay; out vec4 c;
         void main(){ int n = int(vNet + 0.5); vec4 s = n < 0 ? vec4(0.0) : texelFetch(uState, ivec2(n & 511, n >> 9), 0);
-          vec3 copper = vec3(0.20, 0.13, 0.30); vec3 hot = vec3(1.0, 0.62, 0.26);
+          vec3 copper = vec3(0.105, 0.055, 0.20); vec3 hot = vec3(1.0, 0.62, 0.26);
           c = vec4(mix(copper, hot, s.r * 0.75) + hot * s.g * 1.2, 1.0); }`,
     });
     this.board(h); this.chip(); this.screen(); this.buttons(); this.body(); this.cartridge();
@@ -79,10 +79,10 @@ export class Handheld {
 
   private body(): void {
     const plastic = (color: number, o: number, extra: THREE.MeshPhysicalMaterialParameters = {}) => {
-      const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: o, depthWrite: false, envMapIntensity: 1.15, ...extra });
+      const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: o, depthWrite: false, envMapIntensity: 0.55, specularIntensity: 0.8, ...extra });
       this.shellMats.push({ m, o }); return m;
     };
-    const { w, h, r } = BODY, glass = 0x58cdb0;
+    const { w, h, r } = BODY, glass = 0x1fae8c;
     const front = rounded(w, h, r);
     front.holes.push(new THREE.Path(rounded(SCREEN.size + 9, SCREEN.size + 9, 5, SCREEN.x, SCREEN.y).getPoints(12).reverse()));
     front.holes.push(circle(DPAD.x, DPAD.y, 14.4), circle(BUTTONS.x + 6.6, BUTTONS.y + 4.4, 6.5), circle(BUTTONS.x - 6.6, BUTTONS.y - 4.4, 6.5));
@@ -93,10 +93,10 @@ export class Handheld {
       for (let k = 0; k <= 6; k++) { const q = (-k * Math.PI) / 3, X = Math.cos(a) * R + Math.cos(q) * 1.9, Y = -68 + Math.sin(a) * R + Math.sin(q) * 1.9; if (k) p.lineTo(X, Y); else p.moveTo(X, Y); }
       front.holes.push(p);
     }
-    const f = this.add(slab(front, Z.frontTop - Z.front - 0.7, 0.7), plastic(glass, 0.34), 0, 0, Z.front, this.shell); f.renderOrder = 30;
+    const f = this.add(slab(front, Z.frontTop - Z.front - 0.7, 0.7), plastic(glass, 0.26), 0, 0, Z.front, this.shell); f.renderOrder = 30;
     const ring = rounded(w, h, r); ring.holes.push(new THREE.Path(rounded(w - 3.4, h - 3.4, r - 1.7).getPoints(24).reverse()));
-    const wall = this.add(slab(ring, Z.front - Z.back, 0.35, 2), plastic(glass, 0.42, { side: THREE.DoubleSide }), 0, 0, Z.back, this.shell); wall.renderOrder = 28;
-    const back = this.add(slab(rounded(w, h, r), 1, 0.5), plastic(0x2f8f7e, 0.9, { depthWrite: true }), 0, 0, Z.back - 1, this.shell); back.renderOrder = 2;
+    const wall = this.add(slab(ring, Z.front - Z.back, 0.35, 2), plastic(0x14967a, 0.40, { side: THREE.DoubleSide }), 0, 0, Z.back, this.shell); wall.renderOrder = 28;
+    const back = this.add(slab(rounded(w, h, r), 1, 0.5), plastic(0x0f6f60, 0.94, { depthWrite: true }), 0, 0, Z.back - 1, this.shell); back.renderOrder = 2;
     // four posts and their screws
     const post = plastic(glass, 0.35), steel = new THREE.MeshStandardMaterial({ color: 0xc9ced6, metalness: 1, roughness: 0.3 });
     for (const [x, y] of [[-38, 70], [38, 70], [-38, -70], [38, -70]]) {

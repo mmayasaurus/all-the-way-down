@@ -68,7 +68,7 @@ async function start() {
   const loop = (now: number) => {
     const dt = Math.min(0.05, (now - then) / 1000); then = now;
     dive.update(dt); rig.apply(); stage.update(rig);
-    toy.group.visible = rig.dist > 1e-3; toy.melt(1 - along(rig.dist, [[0.03, 0], [0.085, 1]])); toy.press(keys);
+    toy.group.visible = rig.dist > 1e-3; toy.melt(1 - along(rig.dist, [[0.06, 0], [0.12, 1]])); toy.press(keys);
     rig.place(toy.group, 0, 0, 0, MM);
     die.paintMap(stage.renderer, 6); die.update(rig, innerHeight);
     stage.render(); requestAnimationFrame(loop);
