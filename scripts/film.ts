@@ -90,7 +90,9 @@ for (let i = scene === 'loop' ? Math.max(0, first - 40) : 0; i < end + (whole ? 
   writeSync(pcm, Buffer.from(new Float32Array(heard).buffer)); samples += heard.length;
   if (n % 200 === 0) process.stdout.write(`${n} frames, ${((Date.now() - t0) / n).toFixed(0)} ms each\n`);
 }
+const sharp = await page.evaluate(() => { const s = (window as any).sharpness; return s.scale === 1 && !s.plain; });
 ff.stdin.end(); await new Promise((r) => ff.on('close', r)); closeSync(pcm); await browser.close();
+if (!sharp) throw new Error('the page gave up some of its sharpness along the way; do not use this film');
 
 // The same small speaker in a plastic box as on the page. The camera's second is not quite the chip's, hence the odd sample rate.
 const rate = Math.round(samples / (n / FPS)), box = 'highpass=f=110,equalizer=f=1300:t=q:w=0.8:g=4,lowpass=f=6800,volume=0.5,aresample=48000,alimiter=limit=0.8', fade = BLEND / FPS, last = (n - BLEND) / FPS;

@@ -17,7 +17,7 @@ export const GAMES: Exhibit[] = [
   { cart: 'bricks', cut: [37813, 0], title: 'Ink', wait: 2.5, shot: 12, what: 'The ball wipes itself away as it goes, but in the wrong colour.' },
   { cart: 'hatchlings', cut: [1723, 3], title: 'Easter', wait: 2.5, shot: 10, what: 'Eggs and crabs by the bucket, and all of them in one corner.' },
   { cart: 'life', cut: [540, 3], title: 'The carpet', wait: 2.5, shot: 3, what: 'Life is supposed to look like pond scum. It has taken up weaving.' },
-  { cart: 'life', cut: [3449, 2], title: 'Disco', wait: 2.5, shot: 8, what: 'The colour of the night is worked out again for every generation, and never comes out the same.' },
+  { cart: 'life', cut: [3449, 2], title: 'Disco', wait: 2.5, shot: 8, what: 'The night will not settle on a colour. Nor will anything that lives in it.' },
   { cart: 'burrow', cut: [2357, 0], title: 'Picket fence', wait: 2.5, shot: 5, what: 'Every other strip of wall is somewhere else. The maze is still all there, if you can find your way round it.' },
 ];
 export const SUMS: Exhibit[] = [
@@ -32,7 +32,7 @@ export const SUMS: Exhibit[] = [
   { cart: 'fractal', cut: [385, 3], title: 'Shivers', wait: 1.6, shot: 26, what: SUM },
   { cart: 'fractal', cut: [1035, 7], title: 'Contour lines', wait: 1.6, shot: 20, what: SUM },
   { cart: 'fractal', cut: [105, 1], title: 'Behind the curtain', wait: 1.6, shot: 20, what: SUM },
-  { cart: 'fractal', cut: [39621, 0], title: 'Blushing', wait: 1.6, shot: 22, what: 'The sums came out right. The paint did not.' },
+  { cart: 'fractal', cut: [39621, 0], title: 'Blushing', wait: 1.6, shot: 22, what: 'Nearly every sum came out right. The paint did not.' },
 ];
 /** In the order of the pictures in `public/museum.png`, six to a row. */
 export const EXHIBITS = [...GAMES, ...SUMS];

@@ -106,7 +106,7 @@ async function start() {
   }
 
   /** Whoever is showing the visitor around: one of the two tours. */
-  const press = new Press(rig, dive, chip, layout, find, { send, frame: () => last, restart: () => { paused = rushing = false; breaker.rest(true); const c = CARTS[0]; if (program.cart === c) send({ t: 'cart', program: program.built.bytes }); else { own = [program.cart, program.built]; insert(c); } },
+  const press = new Press(rig, dive, chip, layout, find, { send, frame: () => last, restart: () => { paused = rushing = false; staged = undefined; breaker.rest(true); const c = CARTS[0]; if (program.cart === c) send({ t: 'cart', program: program.built.bytes }); else { own = [program.cart, program.built]; insert(c); } },
     restore: () => { breaker.rest(false); if (own) insert(...own); own = undefined; } });
   /** what the visitor had in the console before a tour borrowed it */
   let own: [Cart, Program['built']] | undefined;
@@ -317,7 +317,7 @@ async function start() {
 
   hud.root.classList.add('on'); loading.classList.add('off'); setTimeout(() => loading.remove(), 800);
   // For the curious, and for the scripts that photograph this page.
-  Object.assign(window, { rig, tour, press, speaker, die, deep, dive, toy, stage, send, find, inner, chip, layout, nodes, hud, atlas, sim: () => last, focusCell: () => inst });
+  Object.assign(window, { rig, tour, press, speaker, die, deep, dive, toy, stage, sharpness, send, find, inner, chip, layout, nodes, hud, atlas, sim: () => last, focusCell: () => inst });
   requestAnimationFrame(loop);
 }
 
