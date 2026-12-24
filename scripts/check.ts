@@ -190,7 +190,7 @@ const piece = await page
   .evaluate(
     () =>
       [
-        document.querySelector('.story h3')!.textContent,
+        document.querySelector('.story h2')!.textContent,
         location.hash,
         (window as never as { sim(): { other?: { px: Uint8Array }; px: Uint8Array } }).sim(),
       ] as const,

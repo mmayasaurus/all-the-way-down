@@ -74,7 +74,7 @@ export interface HudHooks {
 }
 
 export class Hud {
-  readonly root = el('div', 'hud');
+  readonly root = el('main', 'hud');
   private readonly tools = new Map<ToolName, HTMLButtonElement>();
   private readonly name = el('h1', 'name', 'All the way down');
   private readonly words = el('div', 'words');

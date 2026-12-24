@@ -11,7 +11,7 @@ export class Trips {
     this.panel.className = 'panel trips';
     this.panel.hidden = true;
     this.panel.setAttribute('aria-label', 'Tours');
-    const h = document.createElement('h3');
+    const h = document.createElement('h2');
     h.textContent = 'Where to?';
     this.panel.append(h);
     for (const [id, title, body] of TRIPS) {

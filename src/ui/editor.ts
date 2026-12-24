@@ -176,7 +176,7 @@ export class Editor {
           syntaxHighlighting(style),
           field,
           keymap.of([...defaultKeymap, ...historyKeymap, indentWithTab]),
-          EditorView.contentAttributes.of({ 'aria-label': 'Program' }),
+          EditorView.contentAttributes.of({ 'aria-label': 'Program', tabindex: '0' }),
           EditorView.updateListener.of((u) => {
             if (!u.docChanged) return;
             this.source = u.state.doc.toString();

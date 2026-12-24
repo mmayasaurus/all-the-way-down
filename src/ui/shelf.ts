@@ -13,7 +13,7 @@ export class Shelf {
     this.panel.className = 'panel shelf';
     this.panel.hidden = true;
     this.panel.setAttribute('aria-label', 'Games');
-    const h = document.createElement('h3');
+    const h = document.createElement('h2');
     h.textContent = 'Pick a cartridge';
     const rack = document.createElement('div');
     rack.className = 'rack';

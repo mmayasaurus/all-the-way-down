@@ -150,7 +150,7 @@ await page.evaluate(
         shown = 0;
       type Step = { say?: string | (() => string); go?: () => void; until?: () => boolean; wait: number };
       const steps: Step[] = [
-        { say: () => `“${document.querySelector('.repair h3')!.textContent!.replace(/[“”]/g, '')}”`, wait: 3.6 },
+        { say: () => `“${document.querySelector('.repair h2')!.textContent!.replace(/[“”]/g, '')}”`, wait: 3.6 },
         { say: 'One of its 765,382 transistors is cut.', wait: 3 },
         { say: 'Stop time at the first mistake.', go: () => press('stop'), until: () => repair.state === 'stopped', wait: 2.6 },
         {

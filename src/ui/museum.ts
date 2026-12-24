@@ -19,7 +19,7 @@ export class Museum {
     const head = make('div', 'head'),
       out = make('button', 'way-out', 'Leave');
     out.addEventListener('click', leave);
-    head.append(make('h3', '', 'The museum of broken consoles'), out);
+    head.append(make('h2', '', 'The museum of broken consoles'), out);
     const rooms = make('div', 'rooms');
     const room = (title: string, about: string, list: Exhibit[]) => {
       const wall = make('div', 'wall');

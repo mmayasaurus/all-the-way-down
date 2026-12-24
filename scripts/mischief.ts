@@ -65,7 +65,7 @@ const state = (p: Page) =>
       cart: g.program.cart.id,
       title: g.program.cart.title,
       cuts: w.hidden ? 0 : w.children.length,
-      story: document.querySelector('.breaker h3')!.textContent!,
+      story: document.querySelector('.breaker h2')!.textContent!,
       hash: location.hash,
       lit: s.px.reduce((n, v) => n + (v ? 1 : 0), 0),
       halted: s.halted,
@@ -295,7 +295,7 @@ const cases: Record<string, () => Promise<void>> = {
       panel = () =>
         p.evaluate(() => {
           const e = document.querySelector('.repair') as HTMLElement;
-          return e.hidden ? 'closed' : e.querySelector('h3')!.textContent!;
+          return e.hidden ? 'closed' : e.querySelector('h2')!.textContent!;
         }),
       twin = () => p.evaluate(() => !!(window as never as W).sim().other),
       stop = async () => {

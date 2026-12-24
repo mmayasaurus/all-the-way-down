@@ -313,7 +313,7 @@ export class Repair {
     this.trail = -1;
     const { job, n } = this,
       h = (title: string, text: string) => {
-        this.story.innerHTML = `<h3>${title}</h3><p>${text}</p>`;
+        this.story.innerHTML = `<h2>${title}</h2><p>${text}</p>`;
       };
     const all = this.hooks.transistors.toLocaleString('en');
     this.say('');

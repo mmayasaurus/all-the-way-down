@@ -19,7 +19,7 @@ interface Wound {
   /** how long the game ran before this cut, if that matters */ wait?: number;
 }
 const INVITATION =
-  '<h3>Break something</h3><p>Go down to the transistors and tap one to cut it. Or let me choose. The strangest ones I have found are in the museum.</p>';
+  '<h2>Break something</h2><p>Go down to the transistors and tap one to cut it. Or let me choose. The strangest ones I have found are in the museum.</p>';
 export interface BreakHooks {
   send(m: ToSim): void;
   /** fly to a spot on the chip, in layout units */
@@ -56,7 +56,7 @@ export class Breaker {
     (e) => {
       this.browse(false);
       this.hooks.stage(e);
-      this.story.innerHTML = `<h3>${e.title}</h3><p>All is well so far. Watch.</p>`;
+      this.story.innerHTML = `<h2>${e.title}</h2><p>All is well so far. Watch.</p>`;
     },
     () => this.browse(false),
   );
@@ -202,7 +202,7 @@ export class Breaker {
       this.wounds.splice(old, 1);
       this.inner.break(f.inst, f.fet, 'ok');
       this.apply();
-      this.story.innerHTML = '<h3>Mended</h3><p>As good as new.</p>';
+      this.story.innerHTML = '<h2>Mended</h2><p>As good as new.</p>';
       return;
     }
     this.inner.break(f.inst, f.fet, 'cut');
@@ -226,7 +226,7 @@ export class Breaker {
       w = wordsFor(this.chip, c),
       [block] = blockOf(this.chip, c.m),
       n = this.wounds.length;
-    const head = `<h3>${n === 1 ? 'One transistor cut' : `${n} transistors cut`}, ${(this.hooks.transistors - n).toLocaleString('en')} to go</h3>`;
+    const head = `<h2>${n === 1 ? 'One transistor cut' : `${n} transistors cut`}, ${(this.hooks.transistors - n).toLocaleString('en')} to go</h2>`;
     let what = `<p${exhibit ? ' class="fine"' : ''}>${exhibit ? 'The cut is in' : 'It was part of'} ${withArticle(w.name)} in ${block}. `;
     const outPin = type.pins.findIndex(([p, d]) => d === 'o' && p in type.out),
       ins = type.pins.filter(([, d]) => d === 'i').length;
@@ -240,7 +240,7 @@ export class Breaker {
         : 'It makes no difference: another transistor covers for it.';
       what += `</p><div class="truth" role="img" aria-label="Answers before and after">${[...good].map((g, i) => `<i class="${g !== bad[i] ? 'bad' : ''}"><b>${g}</b>${bad[i] === 2 ? '?' : bad[i]}</i>`).join('')}</div>`;
     } else what += 'It can no longer be trusted to remember its bit.</p>';
-    this.story.innerHTML = (exhibit ? `<h3>${exhibit.title}</h3><p>${exhibit.what}</p>` : head) + what;
+    this.story.innerHTML = (exhibit ? `<h2>${exhibit.title}</h2><p>${exhibit.what}</p>` : head) + what;
   }
   surprise(): void {
     const pick = this.lively.length && Math.random() < 0.9 ? this.lively[Math.floor(Math.random() * this.lively.length)] : undefined;
@@ -254,7 +254,7 @@ export class Breaker {
     this.compare();
     this.refresh();
     this.hooks.send({ t: 'flip', what: 'ram', bit });
-    this.story.innerHTML = `<h3>A cosmic ray</h3><p>Long ago a star exploded, and today a splinter of it hit bit ${bit.toLocaleString('en')} of the memory and flipped it. This really happens to computers, only not as often as you can press this button.</p>`;
+    this.story.innerHTML = `<h2>A cosmic ray</h2><p>Long ago a star exploded, and today a splinter of it hit bit ${bit.toLocaleString('en')} of the memory and flipped it. This really happens to computers, only not as often as you can press this button.</p>`;
   }
   /** Lend the chip to somebody who needs it in one piece, and take it back as it was. */
   rest(on: boolean): void {
@@ -307,7 +307,7 @@ export class Breaker {
     this.marks.hidden = false;
     this.apply();
     this.story.innerHTML =
-      '<h3>All mended</h3><p>If the game is still confused, start it again from Games. The chip is fine now, but its memory may not be.</p>';
+      '<h2>All mended</h2><p>If the game is still confused, start it again from Games. The chip is fine now, but its memory may not be.</p>';
   }
   show(on: boolean): void {
     this.panel.hidden = !on;
