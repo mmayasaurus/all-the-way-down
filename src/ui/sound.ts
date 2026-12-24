@@ -21,19 +21,40 @@ export class Speaker {
   private volume: GainNode | undefined;
 
   async start(): Promise<void> {
-    try { await this.open(); } catch (e) { void this.ctx?.close(); this.ctx = this.node = this.volume = undefined; throw e; }
+    try {
+      await this.open();
+    } catch (e) {
+      void this.ctx?.close();
+      this.ctx = this.node = this.volume = undefined;
+      throw e;
+    }
   }
   private async open(): Promise<void> {
-    if (this.ctx) { await this.ctx.resume(); this.volume!.gain.setTargetAtTime(0.16, this.ctx.currentTime, 0.05); return; }
-    const ctx = (this.ctx = new AudioContext({ sampleRate: 48000 })), url = URL.createObjectURL(new Blob([PLAYER], { type: 'text/javascript' }));
-    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    if (this.ctx) {
+      await this.ctx.resume();
+      this.volume!.gain.setTargetAtTime(0.16, this.ctx.currentTime, 0.05);
+      return;
+    }
+    const ctx = (this.ctx = new AudioContext({ sampleRate: 48000 })),
+      url = URL.createObjectURL(new Blob([PLAYER], { type: 'text/javascript' }));
+    try {
+      await ctx.audioWorklet.addModule(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
     this.node = new AudioWorkletNode(ctx, 'wires', { numberOfInputs: 0, outputChannelCount: [1] });
     // A small speaker in a plastic box: no deep bass, no sharp fizz.
-    const hp = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 110 }), lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 6800 }), box = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 1300, gain: 4, Q: 0.8 });
+    const hp = new BiquadFilterNode(ctx, { type: 'highpass', frequency: 110 }),
+      lp = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 6800 }),
+      box = new BiquadFilterNode(ctx, { type: 'peaking', frequency: 1300, gain: 4, Q: 0.8 });
     this.volume = new GainNode(ctx, { gain: 0.16 });
     this.node.connect(hp).connect(box).connect(lp).connect(this.volume).connect(ctx.destination);
     await ctx.resume();
   }
-  stop(): void { if (this.ctx) this.volume?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03); }
-  play(samples: Float32Array): void { this.node?.port.postMessage(samples, [samples.buffer]); }
+  stop(): void {
+    if (this.ctx) this.volume?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+  }
+  play(samples: Float32Array): void {
+    this.node?.port.postMessage(samples, [samples.buffer]);
+  }
 }

@@ -25,8 +25,17 @@ export interface Cell {
 }
 
 export interface SramPins {
-  clk0: number[]; csb0: number[]; web0: number[]; wmask0: number[]; addr0: number[]; din0: number[]; dout0: number[];
-  clk1: number[]; csb1: number[]; addr1: number[]; dout1: number[];
+  clk0: number[];
+  csb0: number[];
+  web0: number[];
+  wmask0: number[];
+  addr0: number[];
+  din0: number[];
+  dout0: number[];
+  clk1: number[];
+  csb1: number[];
+  addr1: number[];
+  dout1: number[];
 }
 
 export interface Chip {
@@ -63,9 +72,20 @@ export function evalExpr(e: Expr, pin: (name: string) => number): number {
   if (typeof e === 'number') return e;
   const v = (i: number) => evalExpr(e[i] as Expr, pin);
   switch (e[0]) {
-    case 'not': return v(1) ^ 1;
-    case 'and': { for (let i = 1; i < e.length; i++) if (!v(i)) return 0; return 1; }
-    case 'or': { for (let i = 1; i < e.length; i++) if (v(i)) return 1; return 0; }
-    case 'xor': { let r = 0; for (let i = 1; i < e.length; i++) r ^= v(i); return r; }
+    case 'not':
+      return v(1) ^ 1;
+    case 'and': {
+      for (let i = 1; i < e.length; i++) if (!v(i)) return 0;
+      return 1;
+    }
+    case 'or': {
+      for (let i = 1; i < e.length; i++) if (v(i)) return 1;
+      return 0;
+    }
+    case 'xor': {
+      let r = 0;
+      for (let i = 1; i < e.length; i++) r ^= v(i);
+      return r;
+    }
   }
 }

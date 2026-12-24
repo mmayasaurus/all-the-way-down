@@ -21,7 +21,9 @@ export class Rig {
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.004, 60);
 
   apply(): void {
-    const c = this.camera, sp = Math.sin(this.pitch), cp = Math.cos(this.pitch);
+    const c = this.camera,
+      sp = Math.sin(this.pitch),
+      cp = Math.cos(this.pitch);
     c.position.set(Math.sin(this.yaw) * cp, -sp, Math.cos(this.yaw) * cp);
     c.up.set(0, 1, 0);
     c.lookAt(0, 0, 0);
@@ -34,16 +36,25 @@ export class Rig {
     o.scale.setScalar(unit * s);
   }
   /** The same, for things that belong to the everyday world. */
-  placeHome(o: THREE.Object3D, x: number, y: number, z: number, unit: number): void { const h = this.home; this.place(o, h.x + x * h.s, h.y + y * h.s, h.z + z * h.s, unit * h.s); }
+  placeHome(o: THREE.Object3D, x: number, y: number, z: number, unit: number): void {
+    const h = this.home;
+    this.place(o, h.x + x * h.s, h.y + y * h.s, h.z + z * h.s, unit * h.s);
+  }
   /** Distance as the everyday world sees it. */
-  get far(): number { return this.dist / this.home.s; }
+  get far(): number {
+    return this.dist / this.home.s;
+  }
   /** Metres per screen pixel at the target. */
-  pixel(height: number): number { return (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.dist) / height; }
+  pixel(height: number): number {
+    return (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.dist) / height;
+  }
 
   /** Where a screen point (-1..1) meets the plane z = `z` metres; undefined if it never does. */
   hit(nx: number, ny: number, z: number): { x: number; y: number; t: number } | undefined {
-    const o = this.camera.position, d = new THREE.Vector3(nx, ny, 0.5).unproject(this.camera).sub(o).normalize();
-    const pz = (z - this.target.z) / this.dist, t = (pz - o.z) / d.z;
+    const o = this.camera.position,
+      d = new THREE.Vector3(nx, ny, 0.5).unproject(this.camera).sub(o).normalize();
+    const pz = (z - this.target.z) / this.dist,
+      t = (pz - o.z) / d.z;
     if (!(t > 0) || t > 1e4) return undefined;
     return { x: this.target.x + (o.x + d.x * t) * this.dist, y: this.target.y + (o.y + d.y * t) * this.dist, t };
   }

@@ -57,6 +57,10 @@ export interface SimFrame {
   /** The second console, if there is one: which wires differ (0-255) and which bits of memory, and what is on its screen. */
   other?: { odd: Uint8Array; ram: Uint8Array; px: Uint8Array; palette: Uint16Array };
 }
-export type FromSim = SimFrame | { t: 'ready' }
+export type FromSim =
+  | SimFrame
+  | { t: 'ready' }
   /** `until` or `first` has got there: after how many ticks, and which wires differ, or are about to. None if it gave up. */
-  | { t: 'there'; ticks: number; lands: number[] } | { t: 'sound'; samples: Float32Array } | { t: 'error'; message: string };
+  | { t: 'there'; ticks: number; lands: number[] }
+  | { t: 'sound'; samples: Float32Array }
+  | { t: 'error'; message: string };

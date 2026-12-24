@@ -1,7 +1,11 @@
 import MORE from './jobs.json';
 
 /** Work for the repair shop: broken consoles, each with one transistor cut, roughly from easy to hard. All of them are fair: see `scripts/jobs.ts`. */
-export interface Job { cart: string; cut: [number, number]; /** what the customer says */ says: string; }
+export interface Job {
+  cart: string;
+  cut: [number, number];
+  /** what the customer says */ says: string;
+}
 
 const FIRST: Job[] = [
   { cart: 'dive', cut: [39149, 5], says: 'My turtle keeps getting longer.' },
@@ -19,8 +23,23 @@ const FIRST: Job[] = [
   { cart: 'fractal', cut: [37331, 0], says: 'A quarter of it never arrived.' },
 ];
 /** What people say when they do not want to say what happened. */
-const EXCUSES = ['It worked yesterday.', 'I have not touched it.', 'My brother says it was like that.', 'I only dropped it once.', 'Is it supposed to do that?', 'I tried switching it off and on again.', 'The cat sat on it.', 'It is not right, but I cannot say why.', 'It fell in the bath. Only for a second.', 'I was just looking at it.', 'It makes a funny picture now.'];
+const EXCUSES = [
+  'It worked yesterday.',
+  'I have not touched it.',
+  'My brother says it was like that.',
+  'I only dropped it once.',
+  'Is it supposed to do that?',
+  'I tried switching it off and on again.',
+  'The cat sat on it.',
+  'It is not right, but I cannot say why.',
+  'It fell in the bath. Only for a second.',
+  'I was just looking at it.',
+  'It makes a funny picture now.',
+];
 
-export const JOBS: Job[] = [...FIRST, ...(MORE as [number, number][]).map((cut, i) => ({ cart: 'dive', cut, says: EXCUSES[i % EXCUSES.length] }))];
+export const JOBS: Job[] = [
+  ...FIRST,
+  ...(MORE as [number, number][]).map((cut, i) => ({ cart: 'dive', cut, says: EXCUSES[i % EXCUSES.length] })),
+];
 /** Seconds that a game runs in good health before it goes wrong. */
 export const WAIT = 2.5;
