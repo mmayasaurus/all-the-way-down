@@ -23,9 +23,12 @@ export class Journey {
   protected readonly dive: Dive;
   private t = 0;
   private acted = 0;
+  /** seconds spent waiting at the current stop */
+  private waited = 0;
   private words: Words | undefined;
   on = false;
-  onEnd: (() => void) | undefined;
+  /** `lost`: something it was waiting for never came */
+  onEnd: ((lost: boolean) => void) | undefined;
   /** ticks per second, if the trip wants to decide that itself */
   pace: number | undefined;
   /** buttons it is holding down */
@@ -39,7 +42,7 @@ export class Journey {
   protected get home(): number { return this.rig.camera.aspect < 0.8 ? 0.5 : 0.42; }
 
   protected begin(): void {
-    const { target: t, dist } = this.rig; this.stops.length = 0; this.t = 0; this.acted = 0; this.words = undefined; this.pace = undefined; this.keys = 0;
+    const { target: t, dist } = this.rig; this.stops.length = 0; this.t = 0; this.acted = 0; this.waited = 0; this.dive.rest(); this.words = undefined; this.pace = undefined; this.keys = 0;
     this.stops.push({ t: 0, x: t.x, y: t.y, z: t.z, d: dist, turn: 0, lean: 0 });
   }
   /** `dt` seconds after the stop before it. NaN stands for the marked atom, wherever that turns out to be. */
@@ -51,8 +54,8 @@ export class Journey {
   /** Called however the trip ends. */
   protected leave(): void { /* nothing to put away, usually */ }
 
-  stop(): void { if (!this.on) return; this.on = false; this.dive.goal = this.rig.dist; this.over(); }
-  private over(): void { this.dive.turnBy = 0; this.dive.leanBy = 0; this.pace = undefined; this.keys = 0; this.leave(); this.onEnd?.(); }
+  stop(lost = false): void { if (!this.on) return; this.on = false; this.dive.rest(); this.over(lost); }
+  private over(lost: boolean): void { this.dive.turnBy = 0; this.dive.leanBy = 0; this.pace = undefined; this.keys = 0; this.leave(); this.onEnd?.(lost); }
   get saying(): Words | undefined { return this.on ? this.words : undefined; }
 
   /** Drives the camera; called by `Dive` in place of the visitor's hands. */
@@ -62,12 +65,14 @@ export class Journey {
     for (let k = this.acted + 1; k < s.length && s[k].t <= this.t; k++) {
       if (k > this.acted) { this.acted = k; s[k].act?.(); }
     }
-    const here = s[this.acted], waiting = !!here.until && !here.until(); if (waiting) this.t = Math.min(this.t, Math.max(here.t, was));
+    const here = s[this.acted], waiting = !!here.until && !here.until(); this.waited = waiting ? this.waited + dt : 0;
+    if (this.waited > 45) { this.stop(true); return; }
+    if (waiting) this.t = Math.min(this.t, Math.max(here.t, was));
     let i = 0; while (i < s.length - 2 && this.t >= s[i + 1].t) i++;
     const a = s[i], b = s[i + 1], u = Math.min(1, Math.max(0, (this.t - a.t) / (b.t - a.t))), k = smooth(u);
     // On the way somewhere, talk about where we are going.
     this.words = undefined; for (let j = waiting ? this.acted : i + 1; !this.words && j >= 0; j--) this.words = s[j].say;
-    if (this.t >= s[s.length - 1].t && !waiting) { this.arrive(); this.on = false; this.over(); return; }
+    if (this.t >= s[s.length - 1].t && !waiting) { this.arrive(); this.on = false; this.over(false); return; }
     const d = Math.exp(Math.log(a.d) + (Math.log(b.d) - Math.log(a.d)) * k), site = dive.site;
     const A = Number.isNaN(a.x) ? site : a, B = Number.isNaN(b.x) ? site : b;
     // When the zoom changes a lot, sideways movement has to happen while we are still far away from it.

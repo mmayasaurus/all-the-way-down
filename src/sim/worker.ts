@@ -22,10 +22,12 @@ let changes: Change[] = [], next = 0, phase = 1, watch: number[] = [], shown: Ui
 let timer: ReturnType<typeof setInterval> | undefined, sound = false, heard = 0, voices = 0, voiceN = 0, out = new Float32Array(4096), outN = 0, lastSample = 0;
 
 // Slowed down that far there is no music left. Instead, every wire that changes is a drop of rain, so that a tick is a shower.
-const DROP = 1500, wet = new Float32Array(8192 + DROP);
-function drip(at: number, net: number) {
-  const f = (2 * Math.PI * (700 + 3900 * (((Math.imul(net, 0x9e3779b1) >>> 0) / 2 ** 32) ** 1.5))) / RATE, loud = (0.05 + 0.10 * ((Math.imul(net, 0x85ebca6b) >>> 0) / 2 ** 32)) / Math.sqrt(1 + hz);          // a downpour is not that much louder than a shower
-  for (let i = 0; i < DROP; i++) wet[at + i] += loud * Math.exp(-i / 210) * Math.sin(f * i) * Math.min(1, i / 12);
+const DROP = 1500, wet = new Float32Array(8192 + DROP), fade = Float32Array.from({ length: DROP }, (_, i) => Math.exp(-i / 210) * Math.min(1, i / 12));
+/** One drop. When there are too many to play them all, each of those that are played stands for `many`. */
+function drip(at: number, net: number, many: number) {
+  const f = (2 * Math.PI * (700 + 3900 * (((Math.imul(net, 0x9e3779b1) >>> 0) / 2 ** 32) ** 1.5))) / RATE, loud = (0.05 + 0.10 * ((Math.imul(net, 0x85ebca6b) >>> 0) / 2 ** 32)) * Math.sqrt(many / (1 + hz));          // a downpour is not that much louder than a shower
+  const twice = 2 * Math.cos(f); let a = -loud * Math.sin(f), b = 0;                                          // a sine wave, each step from the two before it
+  for (let i = 0; i < DROP; i++) { wet[at + i] += b * fade[i]; const c = twice * b - a; a = b; b = c; }
 }
 /** The next `n` samples while time is nearly standing still. */
 function rain(n: number) {
@@ -47,7 +49,7 @@ function look(): Uint8Array {
 }
 
 // --- what if? A second console, the same down to the last bit except that somebody has not pressed a button on it ---
-let twin: Machine | undefined, spare: Machine | undefined, rip2: Ripple, alone = 0 /* the buttons it does not feel */, changes2: Change[] = [], next2 = 0, shown2: Uint8Array, apart: Uint16Array;
+let twin: Machine | undefined, spare: Machine | undefined, rip2: Ripple, alone = 0 /* the buttons it does not feel */, healthy = false /* ours is damaged and it is not */, late = 0, changes2: Change[] = [], next2 = 0, shown2: Uint8Array, apart: Uint16Array;
 /** Run ahead, both together, to just before the tick after which they disagree about one of these wires. */
 let aim: Aim | undefined;
 interface Aim { nets: number[]; ran: number; /** how many wires differed at the start, if it is the first stirring we are after */ calm?: number; before?: [Moment, Moment | undefined]; }
@@ -57,10 +59,11 @@ const past: Moment[] = [], EVERY = 1 / 8, KEEP = 480 /* a minute */;
 let sincePast = 0, rewinding = false, sinceRecall = 0;
 
 function boot(program: Uint8Array) {
-  it.boot(program, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)); past.length = 0; phase = 1; part();
+  it.boot(program, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)); past.length = 0; phase = 1;
+  if (healthy && twin) { twin.copy(it); aim = undefined; } else part();
 }
 /** The two consoles go their separate ways, and we stay with ours. */
-function part() { twin = undefined; aim = undefined; changes2 = []; next2 = 0; }
+function part() { twin = undefined; healthy = false; aim = undefined; changes2 = []; next2 = 0; }
 
 function tick() { mine(); twin?.tick(); }
 function mine() {
@@ -88,18 +91,21 @@ function recall(dt: number) {
 let patience = 24;
 /** Many ticks per frame: report averages. */
 function fast(n: number) {
-  const N = sim.nets.length, samples = Math.min(SAMPLES, Math.max(1, n));
+  const N = sim.nets.length, samples = Math.min(SAMPLES, Math.max(1, n)), asked = n;
   sum.fill(0); flips.fill(0); apart.fill(0);
   const t0 = performance.now();
   let done = 0, taken = 0;
   for (let s = 0; s < samples; s++) {
     // Two neighbouring clocks per sample, so that "how busy" means "how often does it flip per clock".
-    const upto = Math.floor(((s + 1) * n) / samples);
+    const upto = Math.floor(((s + 1) * n) / samples), from = done;
     while (done < upto) {
-      if (upto - done === 1) { sim.settle(); before.set(sim.nets); tick(); done++; break; }
-      tick(); done++;
+      if (upto - done === 1) { sim.settle(); before.set(sim.nets); mine(); done++; break; }
+      mine(); done++;
       if ((done & 1023) === 0 && performance.now() - t0 > patience) { n = done; owed = 0; break; }
     }
+    // The other console catches up in one go. When the two chips differ (one of them is damaged) and take turns every
+    // tick, Safari's engine runs the pair at less than half the speed it manages in longer turns.
+    if (twin) for (let i = from; i < done; i++) twin.tick();
     sim.settle(); taken++;
     const nets = sim.nets;
     for (let i = 0; i < N; i++) { sum[i] += nets[i]; flips[i] += nets[i] ^ before[i]; }
@@ -109,6 +115,8 @@ function fast(n: number) {
   const level = new Uint8Array(N), busy = new Uint8Array(N), k = 255 / taken;
   for (let i = 0; i < N; i++) { level[i] = Math.min(255, sum[i] * k); busy[i] = n ? Math.min(255, flips[i] * k) : 0; }
   for (const c of sim.clockNets) { level[c] = n ? 128 : level[c]; busy[c] = n ? 255 : 0; }
+  // Two consoles are twice the work. A device that cannot keep up had better look after ours.
+  late = !twin || !healthy ? 0 : done < asked ? late + 3 : Math.max(0, late - 1); if (late > 60) part();
   still();
   return { level, busy, done: n, odd: twin && Uint8Array.from(apart, (v) => (v ? 95 + (160 * v) / taken : 0)) };
 }
@@ -144,8 +152,9 @@ function slow(dt: number) {
   const N = sim.nets.length, rate = single ? Math.max(hz, 1.2) : hz, patient = hz < 3 && !single && hz > 0;
   let left = dt, moved = false;
   const samples = Math.min(8000, Math.round(dt * RATE));
-  const fade = Math.exp(-dt / Math.min(0.5, Math.max(0.12, 0.05 / Math.max(rate, 0.01))));
-  for (let i = 0; i < N; i++) flash[i] *= fade;
+  const dim = Math.exp(-dt / Math.min(0.5, Math.max(0.12, 0.05 / Math.max(rate, 0.01))));
+  for (let i = 0; i < N; i++) flash[i] *= dim;
+  const many = Math.max(1, Math.ceil((changes.length * rate * dt) / 60));                                        // sixty drops a frame is plenty
   while (left > 1e-6 && rate > 0) {
     if (phase >= 1) { if (single === 1) { single = 0; break; } if (single) single--; if (!fetchTick(patient)) break; }
     let speed = rate;
@@ -155,7 +164,7 @@ function slow(dt: number) {
       if (!near) { const ahead = hits.find((h) => h > phase); speed = Math.max(rate, 0.55); if (ahead !== undefined) speed = Math.min(speed, Math.max(rate, (ahead - 0.8 * rate - phase) / 0.016 + rate)); }
     }
     const go = Math.min(1 - phase, left * speed), from = phase, begun = dt - left; left -= Math.max(go / speed, 1e-5); phase += go; if (1 - phase < 1e-9) phase = 1; moved = true;
-    while (next < changes.length && changes[next].at <= phase * TICK) { const c = changes[next++]; shown[c.net] = c.to; flash[c.net] = 1; if (sound && probe < 0) drip(Math.min(samples, Math.max(0, Math.round((begun + (c.at / TICK - from) / speed) * RATE))), c.net); }
+    while (next < changes.length && changes[next].at <= phase * TICK) { const c = changes[next++]; shown[c.net] = c.to; flash[c.net] = 1; if (sound && probe < 0 && next % many === 0) drip(Math.min(samples, Math.max(0, Math.round((begun + (c.at / TICK - from) / speed) * RATE))), c.net, many); }
     if (twin) while (next2 < changes2.length && changes2[next2].at <= phase * TICK) { const c = changes2[next2++]; shown2[c.net] = c.to; }
   }
   if (sound) rain(samples);
@@ -185,15 +194,18 @@ function chase(a: Aim) {
   return { level, busy: new Uint8Array(level.length), done: 0, odd: shown.map((v, i) => (v !== shown2[i] ? 255 : 0)) };
 }
 
+/** Fast enough that only finished pictures are worth showing. Stopping the clock does not change that. */
+let brisk = true;
 function frame(filming?: number) {
   if (asleep) return;
   const now = performance.now(), dt = filming ?? Math.min(0.05, (now - last) / 1000); last = now; patience = filming ? Infinity : 24;
+  if (hz) brisk = hz > 60000; const tidy = brisk && !rewinding;
   feel(); let r: { level: Uint8Array; busy: Uint8Array; done: number; odd?: Uint8Array };
   if (aim && twin) r = chase(aim);
   else if (rewinding) { recall(dt); r = fast(0); }
   else if (hz >= SLOW) { if (phase < 1) phase = 1; owed += dt * hz; const n = Math.floor(owed); owed -= n; r = fast(n); remember(dt * Math.min(1, (hz / 245760) * 4)); }
   else r = slow(dt);
-  const ram = sim.ram.slice(), brisk = hz > 60000 && !rewinding, view = (m: Machine) => (brisk ? m.picture : m.screen.px).slice(), px = view(it), palette = it.screen.palette.slice(), { level, busy, odd } = r;
+  const ram = sim.ram.slice(), view = (m: Machine) => (tidy ? m.picture : m.screen.px).slice(), px = view(it), palette = it.screen.palette.slice(), { level, busy, odd } = r;
   const other = twin && odd ? { odd, ram: ram.map((v, i) => v ^ twin!.sim.ram[i]), px: view(twin), palette: twin.screen.palette.slice() } : undefined;
   let pc = 0; pcNets.forEach((n, i) => { if (n >= 0) pc |= sim.nets[n] << i; });
   send({ t: 'frame', level, busy, ram, px, palette, clocks: it.clocks, hz: dt ? r.done / dt : 0, ready: sim.nets[readyNet] === 1, halted: it.halted, phase: hz < SLOW ? phase : -1, skipped, history: rewinding ? past.length * EVERY : -1, pc, probe, trace: probe < 0 ? caught : look(), other },
@@ -228,14 +240,16 @@ async function handle(m: ToSim) {
     case 'pace': hz = m.hz; watch = m.watch; break;
     case 'step': single = 2; break;
     case 'keys': keys = m.bits; break;
-    case 'faults': part(); faults = m.list; rip.setFaults(faults); await sim.rebuild(faults, probe); break;
+    case 'faults': if (!healthy || !m.list.length) part(); faults = m.list; rip.setFaults(faults); await sim.rebuild(faults, probe); break;
     case 'probe': await sim.rebuild(faults, m.net); probe = m.net; traceN = tracedTo = 0; caught = new Uint8Array(0); rest = loud = 0; break;
-    case 'flip': part(); sim.ram[m.bit >> 3] ^= 1 << (m.bit & 7); break;
+    case 'flip': if (!healthy) part(); sim.ram[m.bit >> 3] ^= 1 << (m.bit & 7); break;
     case 'rewind': part(); rewinding = m.on; break;
     case 'whatif': {
-      part(); if (!m.alone) break;
+      part(); if (!m.alone && !m.healthy) break;
       if (!spare) { spare = new Machine(await GateSim.create(sim.chip)); rip2 = new Ripple(spare.sim, delays); }
-      await spare.sim.rebuild(faults); rip2.setFaults(faults); spare.copy(it); alone = m.alone; twin = spare; still(); break;
+      // Two consoles about to stand still should do so with a whole picture on their screens.
+      if (m.alone) for (let i = 0; i < 8192 && !it.resting && !it.halted; i++) it.tick();
+      const same = m.healthy ? [] : faults; await spare.sim.rebuild(same); rip2.setFaults(same); spare.copy(it); alone = m.alone; spare.press(keys & ~alone); healthy = !!m.healthy; late = 0; twin = spare; still(); break;
     }
     case 'until': if (twin) aim = { nets: m.nets, ran: 0, calm: m.early ? spread() : undefined }; break;
     case 'sound': sound = m.on; outN = 0; break;

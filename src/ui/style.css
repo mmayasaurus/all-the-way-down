@@ -119,7 +119,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 
 /* Panels: moulded plastic, the colour of the console's own shell. */
-.panel { position: absolute; background: #0f3b38f2; color: #eaf6ef; border-radius: 18px 18px 18px 5px; padding: 16px 18px; box-shadow: 0 14px 44px rgb(0 20 25 / 0.36), inset 0 1px 0 rgb(255 255 255 / 0.10); --ink: #eaf6ef; user-select: text; -webkit-user-select: text; touch-action: auto; }
+.panel { position: absolute; background: #0f3b38f2; color: #eaf6ef; border-radius: 18px 18px 18px 5px; padding: 16px 18px; box-shadow: 0 14px 44px rgb(0 20 25 / 0.36), inset 0 1px 0 rgb(255 255 255 / 0.10); --ink: #eaf6ef; --apart: #6ff3e6; user-select: text; -webkit-user-select: text; touch-action: auto; }
 .panel[hidden] { display: none; }
 .panel h3 { margin: 0 0 4px; font-size: 18px; font-weight: 760; line-height: 1.2; }
 .panel p { margin: 0; font-size: 15px; }
@@ -132,7 +132,19 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .breaker { left: var(--gap); bottom: var(--gap); width: min(26rem, calc(100vw - 2 * var(--gap))); }
 .busy .caption { opacity: 0; visibility: hidden; pointer-events: none; }
 .busy .caption button { pointer-events: none; }
-.truth { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 9px; font-size: 12.5px; font-variation-settings: "MONO" 1, "CASL" 0; }
+.breaker.browsing { width: min(27.6rem, calc(100vw - 2 * var(--gap))); padding-bottom: 0; }
+.breaker.browsing > :not(.museum) { display: none; }
+.panel .fine { margin-top: 8px; font-size: 13.5px; opacity: 0.8; }
+.museum .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.museum .way-out { flex: none; padding: 6px 13px; border-radius: 999px; background: #ffffff1c; font-weight: 620; font-size: 14.5px; } .museum .way-out:hover { background: #ffffff33; }
+.museum .rooms { max-height: min(44rem, calc(100vh - 150px)); max-height: min(44rem, calc(100dvh - 150px)); overflow: auto; margin: 6px -18px 0; padding: 0 18px 18px; overscroll-behavior: contain; }
+.museum h4 { margin: 12px 0 1px; font-size: 16px; font-weight: 740; } .museum p { font-size: 14px; opacity: 0.85; }
+.wall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 13px; align-items: start; margin-top: 12px; padding: 0 3px; }
+.frame { display: block; padding: 0; text-align: center; }
+.pic { display: block; aspect-ratio: 1; background: #082624 var(--pictures); image-rendering: pixelated; border-radius: 5px; box-shadow: 0 0 0 4px #1d2b2a, 0 0 0 5px #ffffff2e, 0 6px 14px 4px rgb(0 10 12 / 0.4); transition: transform 0.16s; }
+.frame:hover .pic { transform: translateY(-3px) scale(1.03); }
+.frame .label { display: block; margin-top: 9px; font-size: 13px; line-height: 1.2; font-weight: 560; }
+.truth { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 9px; font-size: 12.5px; font-variation-settings: "MONO" 1, "CASL" 0; }
 .truth i { font-style: normal; width: 21px; text-align: center; border-radius: 5px; background: #ffffff14; line-height: 1.35; padding: 2px 0; }
 .truth i b { display: block; font-weight: 420; opacity: 0.62; }
 .truth i.bad { background: var(--coral); color: #2c0d08; font-weight: 800; }
@@ -141,6 +153,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .wound::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; background: radial-gradient(closest-side, #ff7d6877, transparent); animation: throb 1.7s ease-in-out infinite; }
 .wound svg { position: relative; display: block; }
 @keyframes throb { 50% { transform: scale(1.35); opacity: 0.45; } }
+.panel .toll { margin-top: 11px; font-size: 14.5px; } .panel .toll[hidden] { display: none; } .toll b { font-size: 21px; }
 @media (max-width: 720px) { .breaker { bottom: calc(60px + env(safe-area-inset-bottom)); } }
 
 .shelf { left: var(--gap); bottom: var(--gap); width: min(30rem, calc(100vw - 2 * var(--gap))); }

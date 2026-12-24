@@ -11,6 +11,7 @@ import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
 import { MemoryMap } from './data/memory.ts';
 import { pads as landings } from './data/pads.ts';
 import { CARTS, type Cart } from './games/index.ts';
+import type { Exhibit } from './games/museum.ts';
 import { compile } from './lang/index.ts';
 import { clockTree } from './sim/gatesim.ts';
 import { type FromSim, SLOW, type SimFrame, type ToSim } from './sim/messages.ts';
@@ -76,24 +77,43 @@ async function start() {
     if (m.t === 'error') fail(m.message);
     else if (m.t === 'sound') speaker.play(m.samples);
     else if (m.t === 'there') press.there(m.ticks, m.lands);
-    else if (m.t === 'frame') { last = m; die.setState(m.level, m.busy, m.ram, m.other); die.apart = m.other ? 1 : 0; embers.set(m.other?.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
+    else if (m.t === 'frame') { last = m; damage(m); breaker.watch(m.other, !pressing()); const lit = pressing() || (breaker.lit && !guide.on) ? m.other : undefined; die.setState(m.level, m.busy, m.ram, lit); die.apart = lit ? 1 : 0; embers.set(lit?.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
   };
-  const linked = await fromLink(location.hash), program = new Program(linked);
+  const linked = await fromLink(location.hash), program = new Program(linked, CARTS.find((c) => c.id === parse(location.hash)?.game));
   toy.setCart(program.cart.title, program.cart.a, program.cart.b);
   send({ t: 'init', chip, delay: new Uint8Array(files.delay), program: program.built.bytes });
-  function rewind(on: boolean) { if (on === rewinding) return; rewinding = on; send({ t: 'rewind', on }); }
+  function rewind(on: boolean) { if (on === rewinding) return; if (on) halt(); rewinding = on; send({ t: 'rewind', on }); }
 
   /** Put a cartridge in. A program that is being worked on is swapped without the ceremony. */
   function insert(cart: Cart, made = compile(cart.source)) {
+    staged = undefined;
     const again = cart.id === 'own' && program.cart.id === 'own' && cart.title === program.cart.title;
     const go = () => { program.built = made; send({ t: 'cart', program: made.bytes }); };
     program.cart = cart; shelf.mark(cart);
     if (again) go(); else toy.setCart(cart.title, cart.a, cart.b, go);
   }
 
+  /** A console that is about to be broken: once its game has been running for `wait` seconds, make these cuts. */
+  let staged: { cuts: [number, number][]; wait: number; /** ticks on the clock when the cartridge was changed */ from: number; exhibit?: Exhibit; then?: () => void } | undefined;
+  function damage(f: SimFrame) {
+    if (!staged) return; if (f.clocks < staged.from) staged.from = 0;
+    if (staged.from || f.clocks < staged.wait * FULL) return;
+    const s = staged; staged = undefined; for (const [i, t] of s.cuts) breaker.cut(i, t, s.exhibit); s.then?.();
+  }
+  function exhibit(e: Exhibit) {
+    halt(); plainAddress(); breaker.mend(); paused = rushing = false; dive.goal = home(); dive.aim({ x: 0, y: 0 });
+    insert(CARTS.find((c) => c.id === e.cart)!); staged = { cuts: [e.cut], wait: e.wait, from: last?.clocks ?? 0, exhibit: e };
+  }
+
   /** Whoever is showing the visitor around: one of the two tours. */
-  const press = new Press(rig, dive, chip, layout, find, { send, frame: () => last, restart: () => { paused = rushing = false; const c = CARTS[0]; if (program.cart === c) send({ t: 'cart', program: program.built.bytes }); else insert(c); } });
-  let guide: Journey = tour;
+  const press = new Press(rig, dive, chip, layout, find, { send, frame: () => last, restart: () => { paused = rushing = false; breaker.rest(true); const c = CARTS[0]; if (program.cart === c) send({ t: 'cart', program: program.built.bytes }); else { own = [program.cart, program.built]; insert(c); } },
+    restore: () => { breaker.rest(false); if (own) insert(...own); own = undefined; } });
+  /** what the visitor had in the console before a tour borrowed it */
+  let own: [Cart, Program['built']] | undefined;
+  let guide: Journey = tour; const pressing = () => guide === press && guide.on;
+  /** Whatever tour is going on, or about to, stops here. */
+  let look: ReturnType<typeof setInterval> | undefined;
+  function halt() { if (look !== undefined) { clearInterval(look); look = undefined; hud.press('tour', false); } guide.stop(); }
 
   // --- words and tools ---
   const viewHeight = () => rig.dist * 2 * Math.tan((rig.camera.fov * Math.PI) / 360);
@@ -101,17 +121,19 @@ async function start() {
   const home = () => (innerWidth < NARROW && innerHeight > innerWidth ? 0.485 : 0.43);
   rig.dist = dive.goal = home();
   const hud = new Hud(document.body, {
-    fly: (height) => { guide.stop(); dive.goal = (rig.dist * height) / viewHeight(); dive.aim(height < 2e-3 ? undefined : { x: 0, y: 0 }); },
-    home: () => { guide.stop(); dive.goal = home(); dive.aim({ x: 0, y: 0 }); },
+    fly: (height) => { halt(); dive.goal = (rig.dist * height) / viewHeight(); dive.aim(height < 2e-3 ? undefined : { x: 0, y: 0 }); },
+    home: () => { halt(); dive.goal = home(); dive.aim({ x: 0, y: 0 }); },
     pause: () => { paused = !paused; }, rush: () => { rushing = !rushing; }, step: () => send({ t: 'step' }), rewind, tool,
   });
-  const shelf = new Shelf(hud.root, (c) => { insert(c); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }, () => hud.click('code'));
+  /** Whatever place or program the address bar named, it is no longer the one on show. */
+  const plainAddress = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
+  const shelf = new Shelf(hud.root, (c) => { insert(c); plainAddress(); }, () => hud.click('code'));
   const editor = new Editor(hud.root, memory, {
     run: (made) => insert(Program.own(editor.source), made), close: () => hud.click('code'),
     visit: (address, size) => { const s = marks.show(address, size); dive.visit(atlas.place(s.x, s.y), 2.1e-4); },
   });
-  const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(atlas.place(x, y), 1.9e-6), project: atlas.project, transistors: countTransistors(layout) });
-  const trips = new Trips(hud.root, (t) => { document.body.classList.remove('busy'); if (t === 'press') { guide = press; if (!press.start()) hud.press('tour', false); } else { guide = tour; startTour(); } });
+  const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(atlas.place(x, y), 1.9e-6), project: atlas.project, stage: exhibit, transistors: countTransistors(layout) });
+  const trips = new Trips(hud.root, (t) => { halt(); hud.press('tour', true); hud.focus('tour'); document.body.classList.remove('busy'); if (t === 'press') { guide = press; if (!press.start()) hud.press('tour', false); } else { guide = tour; startTour(); } });
   const aboutPanel = about(hud.root), names = new PlaceNames(document.body, chip, layout, find), marks = new BitMarks(document.body, memory);
   shelf.mark(program.cart);
 
@@ -123,7 +145,7 @@ async function start() {
   }
   function use(name: ToolName, on: boolean) {
     hud.hint(undefined);
-    if (name === 'tour') { trips.show(on); if (!on) guide.stop(); }
+    if (name === 'tour') { if (!on) halt(); trips.show(on); }
     if (name === 'about') aboutPanel.hidden = !on;
     if (name === 'games') shelf.show(on);
     if (name === 'code') { if (!on) marks.clear(); editor.show(on).catch(broken); if (on) editor.open(program.cart.source); }
@@ -139,19 +161,19 @@ async function start() {
   }
   /** The tour begins with a dot that is holding still, so watch the screen for a moment first. */
   function startTour() {
-    paused = false; const seen: SimFrame[] = [];
-    const look = setInterval(() => {
+    paused = rushing = false; const seen: SimFrame[] = [];
+    look = setInterval(() => {
       if (last) seen.push(last); if (seen.length < 6) return;
-      clearInterval(look); if (hud.open().includes('tour')) tour.start(seen, seen[5]);
+      clearInterval(look); look = undefined; tour.start(seen, seen[5]);
     }, 130);
   }
-  tour.onEnd = press.onEnd = () => { hud.press('tour', false); };
+  tour.onEnd = press.onEnd = (lost) => { hud.press('tour', false); if (lost) hud.hint('The tour has lost its way. Pick it again to start over.'); };
   dive.pilot = (dt) => { if (!guide.on) return false; guide.fly(dt); return true; };
   if (linked !== undefined) setTimeout(() => hud.click('code'), 900);
   hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in' : 'Scroll to fall in');
 
   // --- hands ---
-  const hands = new Hands(canvas, rig, dive, { took: () => guide.stop(), zoomed: () => hud.hint(undefined), rewind, tap });
+  const hands = new Hands(canvas, rig, dive, { took: halt, zoomed: () => hud.hint(undefined), rewind, tap });
   const probe = new Probe({ chip, find, die, dive, rig, atlas, hud, hands, canvas, send });
   function tap(nx: number, ny: number) {
     if (rig.dist > 1.5e-3) { dive.zoom(0.35, nx, ny); return; }
@@ -162,9 +184,11 @@ async function start() {
   // --- links to places ---
   const links = new Links(rig, dive, atlas);
   function goTo(hash: string) {
-    const to = parse(hash); if (!to) return;
-    for (const [i, f] of to.cuts) breaker.cut(i, f);
-    if (to.at) { hud.hint(undefined); dive.visit(atlas.place(to.at.x, to.at.y), to.at.dist); }
+    const to = parse(hash); if (!to) return; halt();
+    const { at } = to, go = () => { if (at) { hud.hint(undefined); dive.visit(atlas.place(at.x, at.y), at.dist); } }, cart = CARTS.find((c) => c.id === to.game), swap = !!cart && cart !== program.cart;
+    if (swap) insert(cart); if (!swap && !to.cuts.length) { go(); return; }
+    // Damage from the very first moment would spoil the loading of the game.
+    paused = rushing = false; staged = { cuts: to.cuts, wait: 2.2, from: swap ? last?.clocks ?? 0 : 0, then: go };
   }
   async function follow() {
     const source = await fromLink(location.hash); if (source === undefined) { goTo(location.hash); return; }
@@ -172,6 +196,7 @@ async function start() {
     if (hud.open().includes('code')) editor.open(source); else hud.click('code');
   }
   let arrived = false; setTimeout(() => { goTo(location.hash); arrived = true; }, 1300); window.addEventListener('hashchange', () => { follow().catch(broken); });
+  window.addEventListener('keydown', (e) => { if (e.key !== 'Escape' || e.defaultPrevented) return; const open = hud.open().find((t) => t !== 'sound'); if (open) { hud.click(open); hud.focus(open); } });
   document.addEventListener('visibilitychange', () => send({ t: 'sleep', on: document.hidden }));
 
   /** Among the pads? There is plenty to see there without going looking for a gate. */
@@ -260,7 +285,7 @@ async function start() {
   const loop = (now: number) => {
     const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if (now > 6000 && !document.hidden && sharpness.frame(real)) size();
     slide(dt); sway(now); hands.walk(dt); dive.update(dt); rig.apply(); stage.update(rig); focus();
-    const keys = hands.bits | (guide.on ? guide.keys : 0); if (keys !== sentKeys) { sentKeys = keys; send({ t: 'keys', bits: keys }); }
+    const keys = guide.on ? guide.keys : hands.bits; if (keys !== sentKeys) { sentKeys = keys; send({ t: 'keys', bits: keys }); }
     const hz = pace(), inside = rig.home.s !== 1;
 
     toy.paint(level + (inside ? 1 : 0));
@@ -279,12 +304,12 @@ async function start() {
 
     if (last) {
       hud.say(guide.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere(), level, finished: program.finished(last.pc) }));
-      hud.tally(last.other, press.note); hud.running(hz < SLOW && !guide.on && rig.dist > 1e-7 && !inside ? program.whereIs(last.pc) : undefined);
-      hud.screen(last, !!last.other || rig.far < 0.028 || (inside && rig.dist > 1.6e-9), rig.dist > 0.12);
+      hud.tally(pressing() ? last.other : undefined, press.note); hud.running(hz < SLOW && !guide.on && rig.dist > 1e-7 && !inside ? program.whereIs(last.pc) : undefined);
+      hud.screen(last, !!last.other || rig.far < 0.028 || (inside && rig.dist > 1.6e-9), rig.dist > 0.12, pressing() ? ['A pressed', 'left alone'] : ['yours', 'healthy']);
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
       editor.update(last, paused || hz < SLOW); marks.update(last, atlas.project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6);
     }
-    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on) links.update(dt, breaker.list);
+    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on) links.update(dt, breaker.list, program.cart.id === 'own' || program.cart === CARTS[0] ? undefined : program.cart.id);
     stage.render(); requestAnimationFrame(loop);
   };
 

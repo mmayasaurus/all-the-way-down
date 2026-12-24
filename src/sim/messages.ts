@@ -16,8 +16,8 @@ export type ToSim =
   | { t: 'faults'; list: Fault[] }
   | { t: 'flip'; what: 'ram'; bit: number }
   | { t: 'rewind'; on: boolean }
-  /** start a second console, a copy of this one that will not feel these buttons; 0 puts it away */
-  | { t: 'whatif'; alone: number }
+  /** start a second console, a copy of this one that will not feel these buttons, or whose chip is `healthy` whatever is cut in ours; neither puts it away */
+  | { t: 'whatif'; alone: number; healthy?: boolean }
   /** with two consoles: run on to just before the tick that makes them differ in one of these wires, or with `early`, to just before the news of it sets out */
   | { t: 'until'; nets: number[]; early: boolean }
   | { t: 'sound'; on: boolean }

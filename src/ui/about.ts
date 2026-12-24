@@ -1,6 +1,6 @@
 /** What is real, what is not, and whose shoulders this stands on. */
 export function about(parent: HTMLElement): HTMLElement {
-  const p = document.createElement('section'); p.className = 'panel about'; p.hidden = true;
+  const p = document.createElement('section'); p.className = 'panel about'; p.hidden = true; p.setAttribute('aria-label', 'About');
   p.innerHTML = `<h3>What is real here?</h3>
 <p><b>The chip.</b> Turtle is a 32-bit RISC-V processor with 8 KB of memory, a painter and a sound maker, designed for this page. Open tools turned it into the layout you fly through, for a real 130-nanometre process. Nobody has made one.</p>
 <p><b>The game.</b> It runs on the logic gates in that layout, all of them, a quarter of a million times a second. That is why cutting a transistor breaks it. There is one short cut: the memory blocks are kept as a list of bits, not worked out transistor by transistor.</p>

@@ -7,7 +7,7 @@ export class Shelf {
   private readonly how = document.createElement('p');
 
   constructor(parent: HTMLElement, pick: (c: Cart) => void, write: () => void) {
-    this.panel.className = 'panel shelf'; this.panel.hidden = true;
+    this.panel.className = 'panel shelf'; this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Games');
     const h = document.createElement('h3'); h.textContent = 'Pick a cartridge';
     const rack = document.createElement('div'); rack.className = 'rack';
     for (const c of CARTS) {

@@ -35,6 +35,8 @@ type Val = { local: number; inv: boolean } | { k: 0 | 1 };
 /** Where a wire's value really comes from, looking back through buffers and inverters. */
 interface Source { net: number; inv: boolean }
 
+const healthy = new WeakMap<Chip, { module: WebAssembly.Module; tapped: Source }>();
+
 export class GateSim {
   readonly memory: WebAssembly.Memory;
   readonly nets: Uint8Array;
@@ -92,8 +94,11 @@ export class GateSim {
    * `peek` should be able to read after every tick, even if the fast version would not have written it down.
    */
   async rebuild(faults: Fault[], tap = -1): Promise<void> {
-    const { bin, tapped } = generate(this.chip, faults, tap);
-    const { instance } = await WebAssembly.instantiate(bin, { env: { m: this.memory } });
+    // Engines spend their first seconds with a module on making it faster, so the healthy chip's is worth keeping.
+    const plain = !faults.length && tap < 2, kept = plain ? healthy.get(this.chip) : undefined;
+    const { module, tapped } = kept ?? await (async () => { const { bin, tapped } = generate(this.chip, faults, tap); return { module: await WebAssembly.compile(bin), tapped }; })();
+    if (plain) healthy.set(this.chip, { module, tapped });
+    const instance = await WebAssembly.instantiate(module, { env: { m: this.memory } });
     this.stepFn = instance.exports.step as () => number;
     this.settleFn = instance.exports.settle as () => void;
     this.tapped = tapped;
