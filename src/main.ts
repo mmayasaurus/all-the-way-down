@@ -163,11 +163,13 @@ async function start() {
   let arrived = false; setTimeout(() => { goTo(location.hash); arrived = true; }, 1300); window.addEventListener('hashchange', () => { follow().catch(broken); });
   document.addEventListener('visibilitychange', () => send({ t: 'sleep', on: document.hidden }));
 
+  /** Among the pads? There is plenty to see there without going looking for a gate. */
+  const ring = (u: number, v: number) => Math.min(u, v, layout.w - u, layout.h - v) < 42000;
   // Zooming in, drift towards something worth seeing: a gate, a memory cell, and at last one transistor.
   dive.magnet = (x, y) => {
     if (rig.dist < 2e-8) return dive.site;
     const [u, v] = atlas.spot({ x, y }), bit = find.memoryAt(u, v) >= 0 ? find.bitNear(u, v) : undefined; if (bit) return atlas.place(bit.x, bit.y);
-    const f = find.fetNear(u, v, 500) ?? find.fetNear(u, v, 2600) ?? find.fetNear(u, v, 9000);
+    const f = find.fetNear(u, v, 500) ?? find.gateNear(u, v, 2600) ?? find.gateNear(u, v, 9000) ?? (ring(u, v) ? undefined : find.gateNear(u, v, 60000));
     return f && atlas.place((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2);
   };
   { const f = find.fetNear(layout.w * 0.47, layout.h * 0.5, 900)!; deep.slicing((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); dive.site = deep.siteNear(deep.anchor.x); }

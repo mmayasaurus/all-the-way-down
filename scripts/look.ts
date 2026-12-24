@@ -1,9 +1,9 @@
-// node scripts/look.ts [chrome|webkit] [url] [WxH] [scale] [touch] : open the page in a real browser, dive through every depth, report speed and errors, save pictures.
+// node scripts/look.ts [chrome|webkit|firefox] [url] [WxH] [scale] [touch] : open the page in a real browser, dive through every depth, report speed and errors, save pictures.
 import { mkdirSync } from 'node:fs';
-import { chromium, webkit } from 'playwright';
+import { chromium, firefox, webkit } from 'playwright';
 const [, , which = 'chrome', url = 'http://localhost:5199/', size = '1280x800', scale = '2', touch = ''] = process.argv, [w, h] = size.split('x').map(Number);
-const browser = which === 'webkit' ? await webkit.launch({ executablePath: process.env.WEBKIT }) : await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: Number(scale), hasTouch: !!touch, isMobile: !!touch && which !== 'webkit' });
+const browser = which === 'firefox' ? await firefox.launch({ firefoxUserPrefs: { 'webgl.force-enabled': true, 'layers.acceleration.force-enabled': true } }) : which === 'webkit' ? await webkit.launch({ executablePath: process.env.WEBKIT }) : await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: Number(scale), hasTouch: !!touch, isMobile: !!touch && which === 'chrome' });
 const dir = `tmp/look-${which}-${size}`; mkdirSync(dir, { recursive: true });
 page.on('pageerror', (e) => process.stdout.write(`PAGE ERROR ${e.message}\n`)); page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') process.stdout.write(`${m.type()} ${m.text().slice(0, 300)}\n`); });
 const t0 = Date.now(); await page.goto(url); await page.waitForFunction(() => (window as never as { sim?: () => unknown }).sim?.(), undefined, { timeout: 60000 });

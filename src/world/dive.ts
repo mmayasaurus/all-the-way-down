@@ -111,9 +111,12 @@ export class Dive {
     if (Math.abs(next / old - 1) > 1e-5) {
       const f = next / old, a = this.anchor ?? this.middle, h = this.under(a.nx, a.ny);
       if (this.flight) { h.x = rig.target.x; h.y = rig.target.y; }
-      let centre = 0;                                    // how much to bring the magnet's pick to the middle of the view
-      if (f < 1 && next < 1.6e-4 && !this.flight) { const m = this.magnet?.(h.x, h.y), k = 1 - along(next, [[3e-6, 0], [3e-5, 0.72], [1.6e-4, 1]]); if (m) { h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; centre = k; } }
-      if (f < 1) { const g = Math.min(1, (1 - f) * (1 + 2.6 * centre)); rig.target.x += (h.x - rig.target.x) * g; rig.target.y += (h.y - rig.target.y) * g; rig.target.z += (h.z - rig.target.z) * (1 - f); }
+      let centre = 0, pick: { x: number; y: number } | undefined;                                    // how much to bring the magnet's pick to the middle of the view
+      if (f < 1 && next < 1.6e-4 && !this.flight) { const m = this.magnet?.(h.x, h.y), k = 1 - along(next, [[3e-6, 0], [3e-5, 0.72], [1.6e-4, 1]]); if (m) { pick = m; h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; centre = k; } }
+      if (f < 1) { const g = Math.min(1, (1 - f) * (1 + 2.6 * centre)); rig.target.x += (h.x - rig.target.x) * g; rig.target.y += (h.y - rig.target.y) * g; rig.target.z += (h.z - rig.target.z) * (1 - f);
+        // If that is somewhere off to the side, slide over, so that it is in the picture by the time we get down there.
+        if (pick) { const t = rig.target, gap = Math.hypot(pick.x - t.x, pick.y - t.y), far = gap - next * 0.24; if (far > 0) { const s = (far / gap) * (1 - Math.exp(-dt * 7)); t.x += (pick.x - t.x) * s; t.y += (pick.y - t.y) * s; } }
+      }
       else {
         // Coming back up, drift towards the middle of whatever contains us.
         const pull = Math.min(1, (f - 1) * (next > 0.03 ? 1.6 : 0.35)), cx = next > 0.03 ? 0 : DIE.x, cy = next > 0.03 ? 0 : DIE.y;

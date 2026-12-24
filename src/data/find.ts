@@ -52,6 +52,12 @@ export class Finder {
     for (const i of this.cellsNear(x, y, r)) if (this.chipCell(i)) for (const f of this.fets(i)) { const d = Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1)); if (d < bd) { bd = d; best = f; } }
     return best;
   }
+  /** A transistor of the nearest gate, however far away it is, up to `r`. */
+  gateNear(x: number, y: number, r: number): FetSpot | undefined {
+    const i = this.cellsNear(x, y, r).find((k) => { const c = this.chipCell(k); return !!c?.p && this.layout.head.cells[this.layout.get('instType')[k]].fets[1] > 0; }); if (i === undefined) return undefined;
+    const off = (f: FetSpot) => Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1));
+    return this.fets(i).reduce((a, b) => (off(b) < off(a) ? b : a));
+  }
   /** The topmost routed wire under a point, looking only at layers from `low` to `high`. */
   wireAt(x: number, y: number, low: number, high: number): number {
     const L = this.layout, box = L.get('wireBox'), layer = L.get('wireLayer'), net = L.get('wireNet'), G = 4096;
