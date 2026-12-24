@@ -19,7 +19,9 @@ well break.
   cartridges and they play themselves until you take over.
 - **Fall in.** Scroll, pinch or press `+`, and slide around by dragging or with `W A S D`. Time slows as you go down, until you can watch one tick of the
   clock ripple through the gates.
-- **Break it.** Pick *Break* and tap a transistor, or let the page choose. Hold `R` to rewind time.
+- **Break it.** Pick *Break* and tap a transistor, or let the page choose. From then on a healthy console runs
+  next to yours, and the page can light up every wire and every bit that is not as it should be. Hold `R` to
+  rewind time.
 - **Ask what happens when you press a button.** It is under *Tour*. Two identical consoles run side by
   side, somebody presses A on one of them, and only the wires that differ are lit: first one, then six,
   then, a few thousand ticks later, everything.

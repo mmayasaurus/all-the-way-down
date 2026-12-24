@@ -1,8 +1,9 @@
 import type { Finder, FetSpot } from '../data/find.ts';
 import type { Chip } from '../sim/chip.ts';
-import type { ToSim } from '../sim/messages.ts';
+import type { SimFrame, ToSim } from '../sim/messages.ts';
 import { truth } from '../sim/switches.ts';
 import type { Inner } from '../world/inner.ts';
+import { apart } from './apart.ts';
 import { blockOf, withArticle, wordsFor } from './words.ts';
 
 /** The panel for breaking things, and the marks left behind. */
@@ -25,6 +26,11 @@ export class Breaker {
   private readonly story = el('div', 'story');
   private readonly mendBtn: HTMLButtonElement;
   private readonly seeBtn: HTMLButtonElement;
+  private readonly lightBtn: HTMLButtonElement;
+  private readonly toll = el('p', 'toll tally');
+  /** light up everything that is not as it would be in a healthy chip */
+  lit = false;
+  private healthy = false;
   private readonly wounds: Wound[] = [];
   private readonly chip: Chip;
   private readonly find: Finder;
@@ -41,13 +47,33 @@ export class Breaker {
     const row = el('div', 'row');
     this.seeBtn = btn('Show me', () => { const w = this.wounds[this.wounds.length - 1]; if (w) hooks.visit(w.x, w.y); });
     this.mendBtn = btn('Mend everything', () => this.mend());
-    row.append(btn('Cut one for me', () => this.surprise()), btn('Cosmic ray', () => this.ray()), this.seeBtn, this.mendBtn);
-    this.panel.append(this.story, row); this.panel.hidden = true; parent.append(this.marks, this.panel); this.refresh();
+    this.lightBtn = btn('Light up the damage', () => { this.lit = !this.lit; this.refresh(); });
+    row.append(btn('Cut one for me', () => this.surprise()), btn('Cosmic ray', () => this.ray()), this.lightBtn, this.seeBtn, this.mendBtn);
+    this.toll.hidden = true; this.panel.append(this.story, this.toll, row); this.panel.hidden = true; parent.append(this.marks, this.panel); this.refresh();
     this.story.innerHTML = '<h3>Break something</h3><p>Go down to the transistors and tap one to cut it. Or let me choose.</p>';
   }
 
-  private refresh(): void { this.seeBtn.hidden = !this.wounds.length; this.mendBtn.hidden = !this.wounds.length; }
-  private apply(): void { this.hooks.send({ t: 'faults', list: this.inner.faults() }); this.refresh(); }
+  private refresh(): void {
+    this.seeBtn.hidden = !this.wounds.length; this.mendBtn.hidden = !this.wounds.length; this.lightBtn.hidden = !this.healthy;
+    this.lightBtn.textContent = this.lit ? 'Normal light' : 'Light up the damage'; this.lightBtn.setAttribute('aria-pressed', String(this.lit));
+  }
+  /** From the first injury on, a second console stays healthy, to compare with. */
+  private compare(): void { if (!this.healthy) { this.healthy = true; this.hooks.send({ t: 'whatif', alone: 0, healthy: true }); } }
+  private apply(): void {
+    if (this.wounds.length) this.compare(); else { this.healthy = this.lit = false; }
+    this.hooks.send({ t: 'faults', list: this.inner.faults() }); this.refresh();
+  }
+  /** Told of every frame: is there still a healthy console, and how different is it? */
+  watch(other: SimFrame['other'], ours: boolean): void {
+    if (!ours) return;
+    if (!other && this.healthy && this.seen) { this.healthy = this.lit = false; this.refresh(); }      // it had to go: time was turned back, or two were too much
+    this.seen = !!other; this.toll.hidden = !other; if (!other) return;
+    const now = performance.now(); if (now - this.told < 120) return; this.told = now;
+    // A cosmic ray that did no lasting harm needs no witness.
+    this.calm = this.wounds.length || other.odd.some((v) => v) || other.ram.some((v) => v) ? 0 : this.calm + 1; if (this.calm > 40) { this.calm = 0; this.hooks.send({ t: 'whatif', alone: 0 }); }
+    const text = apart(other).replace(/^Nothing/, 'So far, nothing').replace(/ differs?$/, '$& from a healthy console'); if (this.toll.innerHTML !== text) this.toll.innerHTML = text;
+  }
+  private seen = false; private told = 0; private calm = 0;
 
   /** Cut a transistor, or join it up again if it is already cut. */
   toggle(f: FetSpot): void {
@@ -77,7 +103,7 @@ export class Breaker {
     if (f && !this.wounds.some((w) => w.inst === f.inst && w.fet === f.fet)) this.toggle(f);
   }
   ray(): void {
-    const bit = Math.floor(Math.random() * 65536); this.hooks.send({ t: 'flip', what: 'ram', bit });
+    const bit = Math.floor(Math.random() * 65536); this.compare(); this.refresh(); this.hooks.send({ t: 'flip', what: 'ram', bit });
     this.story.innerHTML = `<h3>A cosmic ray</h3><p>Long ago a star exploded, and today a splinter of it hit bit ${bit.toLocaleString('en')} of the memory and flipped it. This really happens to computers, only not as often as you can press this button.</p>`;
   }
   mend(): void {

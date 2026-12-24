@@ -47,7 +47,7 @@ function look(): Uint8Array {
 }
 
 // --- what if? A second console, the same down to the last bit except that somebody has not pressed a button on it ---
-let twin: Machine | undefined, spare: Machine | undefined, rip2: Ripple, alone = 0 /* the buttons it does not feel */, changes2: Change[] = [], next2 = 0, shown2: Uint8Array, apart: Uint16Array;
+let twin: Machine | undefined, spare: Machine | undefined, rip2: Ripple, alone = 0 /* the buttons it does not feel */, healthy = false /* ours is damaged and it is not */, late = 0, changes2: Change[] = [], next2 = 0, shown2: Uint8Array, apart: Uint16Array;
 /** Run ahead, both together, to just before the tick after which they disagree about one of these wires. */
 let aim: Aim | undefined;
 interface Aim { nets: number[]; ran: number; /** how many wires differed at the start, if it is the first stirring we are after */ calm?: number; before?: [Moment, Moment | undefined]; }
@@ -57,10 +57,11 @@ const past: Moment[] = [], EVERY = 1 / 8, KEEP = 480 /* a minute */;
 let sincePast = 0, rewinding = false, sinceRecall = 0;
 
 function boot(program: Uint8Array) {
-  it.boot(program, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)); past.length = 0; phase = 1; part();
+  it.boot(program, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)); past.length = 0; phase = 1;
+  if (healthy && twin) { twin.copy(it); aim = undefined; } else part();
 }
 /** The two consoles go their separate ways, and we stay with ours. */
-function part() { twin = undefined; aim = undefined; changes2 = []; next2 = 0; }
+function part() { twin = undefined; healthy = false; aim = undefined; changes2 = []; next2 = 0; }
 
 function tick() { mine(); twin?.tick(); }
 function mine() {
@@ -109,6 +110,8 @@ function fast(n: number) {
   const level = new Uint8Array(N), busy = new Uint8Array(N), k = 255 / taken;
   for (let i = 0; i < N; i++) { level[i] = Math.min(255, sum[i] * k); busy[i] = n ? Math.min(255, flips[i] * k) : 0; }
   for (const c of sim.clockNets) { level[c] = n ? 128 : level[c]; busy[c] = n ? 255 : 0; }
+  // Two consoles are twice the work. A device that cannot keep up had better look after ours.
+  late = twin && healthy && performance.now() - t0 > patience ? late + 1 : 0; if (late > 20) part();
   still();
   return { level, busy, done: n, odd: twin && Uint8Array.from(apart, (v) => (v ? 95 + (160 * v) / taken : 0)) };
 }
@@ -228,14 +231,14 @@ async function handle(m: ToSim) {
     case 'pace': hz = m.hz; watch = m.watch; break;
     case 'step': single = 2; break;
     case 'keys': keys = m.bits; break;
-    case 'faults': part(); faults = m.list; rip.setFaults(faults); await sim.rebuild(faults, probe); break;
+    case 'faults': if (!healthy || !m.list.length) part(); faults = m.list; rip.setFaults(faults); await sim.rebuild(faults, probe); break;
     case 'probe': await sim.rebuild(faults, m.net); probe = m.net; traceN = tracedTo = 0; caught = new Uint8Array(0); rest = loud = 0; break;
-    case 'flip': part(); sim.ram[m.bit >> 3] ^= 1 << (m.bit & 7); break;
+    case 'flip': if (!healthy) part(); sim.ram[m.bit >> 3] ^= 1 << (m.bit & 7); break;
     case 'rewind': part(); rewinding = m.on; break;
     case 'whatif': {
-      part(); if (!m.alone) break;
+      part(); if (!m.alone && !m.healthy) break;
       if (!spare) { spare = new Machine(await GateSim.create(sim.chip)); rip2 = new Ripple(spare.sim, delays); }
-      await spare.sim.rebuild(faults); rip2.setFaults(faults); spare.copy(it); alone = m.alone; twin = spare; still(); break;
+      const same = m.healthy ? [] : faults; await spare.sim.rebuild(same); rip2.setFaults(same); spare.copy(it); alone = m.alone; healthy = !!m.healthy; late = 0; twin = spare; still(); break;
     }
     case 'until': if (twin) aim = { nets: m.nets, ran: 0, calm: m.early ? spread() : undefined }; break;
     case 'sound': sound = m.on; outN = 0; break;

@@ -10,6 +10,7 @@ const ok = (what: string, good: boolean, note = '') => { if (!good) bad++; proce
 interface W { sim(): { px: Uint8Array; clocks: number; history: number } }
 const px = () => page.evaluate(() => [...(window as unknown as W).sim().px].join(''));
 const differ = (a: string, b: string) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+const caption = () => page.evaluate(() => document.querySelector('.caption h2')!.textContent!), twin = () => page.evaluate(() => !!(window as never as { sim(): { other?: unknown } }).sim().other);
 const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
 
 // Listen to the loudspeaker by standing in its way.
@@ -46,6 +47,12 @@ ok('the link opens the same program', !!theirs && theirs === mineText); await ot
 await press('Code');
 
 for (const name of ['Games', 'Break', 'About']) { await press(name); await page.waitForTimeout(400); const open = await page.locator('.panel:not([hidden])').count(); await press(name); await page.waitForTimeout(300); const shut = await page.locator('.panel:not([hidden])').count(); ok(`${name} opens and closes`, open === 1 && shut === 0, `${open}, ${shut}`); }
+// Break something: from then on a healthy console runs alongside.
+await press('Break'); const cut = async () => { await page.getByRole('button', { name: 'Cut one for me' }).click(); await page.waitForTimeout(1600); return page.evaluate(() => { const o = (window as never as { sim(): { other?: { odd: Uint8Array } } }).sim().other; return o ? o.odd.reduce((n, v) => n + (v ? 1 : 0), 0) : -1; }); };
+let worst = await cut(); for (let i = 0; i < 5 && worst < 50; i++) worst = Math.max(worst, await cut()); const toll = await page.evaluate(() => (document.querySelector('.toll') as HTMLElement).innerText);
+ok('a cut spreads, compared with a healthy console', worst >= 50 && toll.includes('from a healthy console'), toll);
+await page.getByRole('button', { name: 'Light up the damage' }).click(); await page.waitForTimeout(900); const lit = await page.evaluate(() => (window as never as { die: { apart: number } }).die.apart);
+await page.getByRole('button', { name: 'Mend everything' }).click(); await page.waitForTimeout(700); ok('and mending puts it away', lit === 1 && !(await twin()) && await page.evaluate(() => (window as never as { die: { apart: number } }).die.apart) === 0); await press('Break');
 // Pick a cartridge with the mouse and play it straight away with the keyboard.
 await press('Games'); await page.getByRole('button', { name: 'Bricks', exact: true }).click(); await page.waitForTimeout(1500);
 const keysNow = () => page.evaluate(() => { const g = window as never as { chip: { ports: { key: { nets: number[] } } }; sim(): { level: Uint8Array } }; return g.chip.ports.key.nets.map((n) => (g.sim().level[n] > 127 ? 1 : 0)).join(''); });
@@ -54,7 +61,6 @@ await page.keyboard.down('z'); await page.keyboard.down('Shift'); await page.key
 await press('Games');
 
 // The two tours: start each, see that it is under way, and take the wheel.
-const caption = () => page.evaluate(() => document.querySelector('.caption h2')!.textContent!), twin = () => page.evaluate(() => !!(window as never as { sim(): { other?: unknown } }).sim().other);
 await press('Tour'); const choice = await page.locator('.trips button').count(); await page.getByRole('button', { name: /What happens/ }).click();
 const parted = await page.waitForFunction(() => (document.querySelector('.tally') as HTMLElement).innerText.startsWith('1 wire differs'), undefined, { timeout: 20000 }).then(() => true, () => false); await page.waitForTimeout(500);
 ok('the button tour starts a second console', choice === 2 && parted && await twin() && (await caption()) === 'One finger', await caption());
