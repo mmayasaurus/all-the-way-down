@@ -89,18 +89,21 @@ function recall(dt: number) {
 let patience = 24;
 /** Many ticks per frame: report averages. */
 function fast(n: number) {
-  const N = sim.nets.length, samples = Math.min(SAMPLES, Math.max(1, n));
+  const N = sim.nets.length, samples = Math.min(SAMPLES, Math.max(1, n)), asked = n;
   sum.fill(0); flips.fill(0); apart.fill(0);
   const t0 = performance.now();
   let done = 0, taken = 0;
   for (let s = 0; s < samples; s++) {
     // Two neighbouring clocks per sample, so that "how busy" means "how often does it flip per clock".
-    const upto = Math.floor(((s + 1) * n) / samples);
+    const upto = Math.floor(((s + 1) * n) / samples), from = done;
     while (done < upto) {
-      if (upto - done === 1) { sim.settle(); before.set(sim.nets); tick(); done++; break; }
-      tick(); done++;
+      if (upto - done === 1) { sim.settle(); before.set(sim.nets); mine(); done++; break; }
+      mine(); done++;
       if ((done & 1023) === 0 && performance.now() - t0 > patience) { n = done; owed = 0; break; }
     }
+    // The other console catches up in one go. When the two chips differ (one of them is damaged) and take turns every
+    // tick, Safari's engine runs the pair at less than half the speed it manages in longer turns.
+    if (twin) for (let i = from; i < done; i++) twin.tick();
     sim.settle(); taken++;
     const nets = sim.nets;
     for (let i = 0; i < N; i++) { sum[i] += nets[i]; flips[i] += nets[i] ^ before[i]; }
@@ -111,7 +114,7 @@ function fast(n: number) {
   for (let i = 0; i < N; i++) { level[i] = Math.min(255, sum[i] * k); busy[i] = n ? Math.min(255, flips[i] * k) : 0; }
   for (const c of sim.clockNets) { level[c] = n ? 128 : level[c]; busy[c] = n ? 255 : 0; }
   // Two consoles are twice the work. A device that cannot keep up had better look after ours.
-  late = twin && healthy && performance.now() - t0 > patience ? late + 1 : 0; if (late > 20) part();
+  late = !twin || !healthy ? 0 : done < asked ? late + 3 : Math.max(0, late - 1); if (late > 60) part();
   still();
   return { level, busy, done: n, odd: twin && Uint8Array.from(apart, (v) => (v ? 95 + (160 * v) / taken : 0)) };
 }
