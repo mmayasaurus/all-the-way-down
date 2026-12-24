@@ -154,7 +154,13 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .wound svg { position: relative; display: block; }
 @keyframes throb { 50% { transform: scale(1.35); opacity: 0.45; } }
 .panel .toll { margin-top: 11px; font-size: 14.5px; } .panel .toll[hidden] { display: none; } .toll b { font-size: 21px; }
-@media (max-width: 720px) { .breaker { bottom: calc(60px + env(safe-area-inset-bottom)); } }
+@media (max-width: 720px) {
+  .breaker { bottom: calc(60px + env(safe-area-inset-bottom)); padding-bottom: 12px; }
+  /* Keep it low, so that there is something left to see: one line of buttons, to be pushed along with a thumb. */
+  .breaker .row { flex-wrap: nowrap; overflow-x: auto; margin: 11px -18px 0; padding: 0 18px 4px; scrollbar-width: none; touch-action: pan-x; } .breaker .row button { flex: none; }
+  .busy .name { visibility: hidden; }
+}
+@media (max-width: 720px) and (max-height: 780px) { .breaker .fine, .breaker .fine + .truth { display: none; } .breaker p { font-size: 14.5px; line-height: 1.38; } }
 
 .shelf { left: var(--gap); bottom: var(--gap); width: min(30rem, calc(100vw - 2 * var(--gap))); }
 .shelf p { margin-top: 12px; min-height: 1.45em; }
@@ -170,6 +176,13 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 
 .editor { left: var(--gap); top: calc(var(--gap) + 48px); bottom: var(--gap); width: min(37rem, calc(100vw - 2 * var(--gap))); display: flex; flex-direction: column; padding: 14px; }
 .editor .code { flex: 1; min-height: 0; border-radius: 10px; background: #082624; overflow: hidden; }
+.editor .code[hidden], .sheet[hidden] { display: none; }
+.sheet { flex: 1; min-height: 0; overflow: auto; border-radius: 10px; background: #082624; padding: 14px 18px 20px; font-size: 14px; overscroll-behavior: contain; }
+.sheet h4 { margin: 18px 0 6px; font-size: 16px; } .sheet p { font-size: 14px; }
+.sheet dl { margin: 0; display: grid; gap: 3px 0; } .sheet dd { margin: 0 0 7px; opacity: 0.82; }
+.sheet dt, .sheet pre { font-family: inherit; font-size: 13.5px; font-variation-settings: "MONO" 1, "CASL" 0.3; color: #ffc45e; } .sheet pre { margin: 6px 0 0; line-height: 1.35; }
+.sheet ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; font-size: 13px; font-variation-settings: "MONO" 1, "CASL" 0; }
+.sheet li { display: flex; align-items: center; gap: 8px; } .sheet li i { width: 24px; height: 24px; border-radius: 6px; display: grid; place-content: center; font-style: normal; box-shadow: 0 0 0 1px #ffffff33; } .sheet li.light i { color: #12201f; }
 .editor .status { margin: 10px 4px 0; font-size: 14px; color: #a9d6c9; }
 .editor .status.bad { color: #ff9c86; font-weight: 600; }
 .editor .now { display: block; margin: 5px 4px 0; font-family: inherit; font-size: 13px; color: #ffc45e; font-variation-settings: "MONO" 1, "CASL" 0; white-space: pre; }
@@ -205,6 +218,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .about p { margin: 0 0 9px; }
 .about .fine { font-size: 13.5px; color: #a9d6c9; margin-bottom: 0; }
 .about a { color: var(--sun); }
+@media (max-width: 720px) { .editor .row, .vars { flex-wrap: nowrap; overflow-x: auto; margin-left: -14px; margin-right: -14px; padding: 0 14px 3px; scrollbar-width: none; touch-action: pan-x; } .editor .row button, .vars > * { flex: none; } }
 @media (max-width: 720px) { .about { bottom: calc(60px + env(safe-area-inset-bottom)); max-height: 66vh; } .tools button { padding: 11px 8px; font-size: 14px; } }
 
 /* a phone on its side */

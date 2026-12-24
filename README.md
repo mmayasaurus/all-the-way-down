@@ -33,6 +33,7 @@ well break.
   drop is one wire changing.
 - **Rewrite the game.** *Code* opens the source of whatever is running. Change a line and the chip runs
   it a moment later. Click a variable to fly to the memory cells that hold it.
+  There is a cheat sheet for writing your own.
 - **Send somebody a place.** The address bar remembers where you are and what you broke.
 - **Find the turtles.** They are on the chip, in metal.
 

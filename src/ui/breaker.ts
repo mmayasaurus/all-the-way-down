@@ -19,6 +19,8 @@ export interface BreakHooks {
   project(x: number, y: number): { x: number; y: number } | undefined;
   /** put a cartridge in, let it run for a moment, and then break it */
   stage(e: Exhibit): void;
+  /** the address of this very spot and this very damage */
+  link(): string;
   transistors: number;
 }
 const el = (tag: string, cls: string, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
@@ -31,6 +33,7 @@ export class Breaker {
   private readonly mendBtn: HTMLButtonElement;
   private readonly seeBtn: HTMLButtonElement;
   private readonly lightBtn: HTMLButtonElement;
+  private readonly linkBtn: HTMLButtonElement;
   private readonly museum = new Museum((e) => { this.browse(false); this.hooks.stage(e); this.story.innerHTML = `<h3>${e.title}</h3><p>All is well so far. Watch.</p>`; }, () => this.browse(false));
   private readonly toll = el('p', 'toll tally');
   /** light up everything that is not as it would be in a healthy chip */
@@ -53,14 +56,18 @@ export class Breaker {
     this.seeBtn = btn('Show me', () => { const w = this.wounds[this.wounds.length - 1]; if (w) hooks.visit(w.x, w.y); });
     this.mendBtn = btn('Mend everything', () => this.mend());
     this.lightBtn = btn('Light up the damage', () => { this.lit = !this.lit; this.refresh(); });
-    row.append(btn('Cut one for me', () => this.surprise()), btn('Museum', () => this.browse(true)), btn('Cosmic ray', () => this.ray()), this.lightBtn, this.seeBtn, this.mendBtn);
+    this.linkBtn = btn('Copy link', () => {
+      const back = (t: string) => { this.linkBtn.textContent = t; setTimeout(() => { this.linkBtn.textContent = 'Copy link'; }, 1800); };
+      navigator.clipboard.writeText(hooks.link()).then(() => back('Copied'), () => back('It is in the address bar'));
+    });
+    row.append(btn('Cut one for me', () => this.surprise()), btn('Museum', () => this.browse(true)), this.lightBtn, this.seeBtn, this.linkBtn, this.mendBtn, btn('Cosmic ray', () => this.ray()));
     this.toll.hidden = true; this.panel.append(this.story, this.toll, row, this.museum.root); this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Break'); parent.append(this.marks, this.panel); this.refresh();
     this.story.innerHTML = '<h3>Break something</h3><p>Go down to the transistors and tap one to cut it. Or let me choose. The strangest ones I have found are in the museum.</p>';
   }
   private browse(on: boolean): void { this.panel.classList.toggle('browsing', on); this.museum.show(on); }
 
   private refresh(): void {
-    this.seeBtn.hidden = !this.wounds.length; this.mendBtn.hidden = !this.wounds.length; this.lightBtn.hidden = !this.healthy;
+    this.seeBtn.hidden = !this.wounds.length; this.mendBtn.hidden = this.linkBtn.hidden = !this.wounds.length; this.lightBtn.hidden = !this.healthy;
     this.lightBtn.textContent = this.lit ? 'Normal light' : 'Light up the damage'; this.lightBtn.setAttribute('aria-pressed', String(this.lit));
   }
   /** From the first injury on, a second console stays healthy, to compare with. */

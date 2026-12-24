@@ -59,6 +59,9 @@ export class Hud {
   private shown = '';
   private since = 0;
   private paddle = 0;
+  /** the browser's own bars take on the colour of the page */
+  private sky = -1;
+  private readonly theme = document.querySelector('meta[name=theme-color]');
   private wasAt = 0;
 
   constructor(parent: HTMLElement, hooks: HudHooks) {
@@ -109,6 +112,7 @@ export class Hud {
 
   update(now: number, width: number, farWidth: number, day: number, pace: string, paused: boolean, rushing: boolean, slow: boolean): void {
     const s = document.documentElement.style, d = Math.round(day * 50) / 50, deep = Math.min(1, Math.max(0, (TOP - Math.log10(width)) / 4.6));
+    if (d !== this.sky) { this.sky = d; const c = `rgb(${[[7, 207], [13, 232], [20, 230]].map(([a, b]) => Math.round(a + (b - a) * d)).join(' ')})`; for (const e of [document.documentElement, document.body, document.querySelector<HTMLElement>('.world')]) if (e) e.style.backgroundColor = c; this.theme?.setAttribute('content', c); }
     s.setProperty('--day', String(d)); s.setProperty('--ink-day-share', String(Math.round(20 * Math.min(1, Math.max(0, Math.min((d - 0.5) * 5, (farWidth - 0.085) / 0.045)))) / 20));   // light words while the dark shell is behind them
     s.setProperty('--casual', String(Math.round((1 - deep) * 20) / 20)); s.setProperty('--mono', String(Math.round(Math.max(0, deep - 0.55) * 22) / 20));
     this.name.style.opacity = width > 0.05 ? '1' : '0.0';

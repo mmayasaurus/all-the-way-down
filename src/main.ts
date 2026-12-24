@@ -132,7 +132,7 @@ async function start() {
     run: (made) => insert(Program.own(editor.source), made), close: () => hud.click('code'),
     visit: (address, size) => { const s = marks.show(address, size); dive.visit(atlas.place(s.x, s.y), 2.1e-4); },
   });
-  const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(atlas.place(x, y), 1.9e-6), project: atlas.project, stage: exhibit, transistors: countTransistors(layout) });
+  const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(atlas.place(x, y), 1.9e-6), project: atlas.project, stage: exhibit, link: () => new URL(links.hash(breaker.list, game()) || '#', location.href).href, transistors: countTransistors(layout) });
   const trips = new Trips(hud.root, (t) => { halt(); hud.press('tour', true); hud.focus('tour'); document.body.classList.remove('busy'); if (t === 'press') { guide = press; if (!press.start()) hud.press('tour', false); } else { guide = tour; startTour(); } });
   const aboutPanel = about(hud.root), names = new PlaceNames(document.body, chip, layout, find), marks = new BitMarks(document.body, memory);
   shelf.mark(program.cart);
@@ -182,7 +182,7 @@ async function start() {
   }
 
   // --- links to places ---
-  const links = new Links(rig, dive, atlas);
+  const links = new Links(rig, dive, atlas), game = () => (program.cart.id === 'own' || program.cart === CARTS[0] ? undefined : program.cart.id);
   function goTo(hash: string) {
     const to = parse(hash); if (!to) return; halt();
     const { at } = to, go = () => { if (at) { hud.hint(undefined); dive.visit(atlas.place(at.x, at.y), at.dist); } }, cart = CARTS.find((c) => c.id === to.game), swap = !!cart && cart !== program.cart;
@@ -309,7 +309,7 @@ async function start() {
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
       editor.update(last, paused || hz < SLOW); marks.update(last, atlas.project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6);
     }
-    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on) links.update(dt, breaker.list, program.cart.id === 'own' || program.cart === CARTS[0] ? undefined : program.cart.id);
+    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on) links.update(dt, breaker.list, game());
     stage.render(); requestAnimationFrame(loop);
   };
 

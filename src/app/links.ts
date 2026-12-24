@@ -34,10 +34,14 @@ export class Links {
   private readonly atlas: Atlas;
   constructor(rig: Rig, dive: Dive, atlas: Atlas) { this.rig = rig; this.dive = dive; this.atlas = atlas; }
 
+  /** A link to what is on show. */
+  hash(cuts: [number, number][], game: string | undefined): string {
+    const { rig } = this, inside = rig.dist < 2.5e-3 && rig.dist > 1e-8 && this.dive.onDie, [x, y] = this.atlas.here;
+    return format({ at: inside ? { x, y, dist: rig.dist } : undefined, cuts, game });
+  }
   update(dt: number, cuts: [number, number][], game: string | undefined): void {
     if (location.hash.startsWith('#code=')) return;        // somebody's program is in there; leave it alone
-    const { rig } = this, inside = rig.dist < 2.5e-3 && rig.dist > 1e-8 && this.dive.onDie, [x, y] = this.atlas.here;
-    const now = format({ at: inside ? { x, y, dist: rig.dist } : undefined, cuts, game });
+    const now = this.hash(cuts, game);
     if (now !== this.was) { this.was = now; this.still = 0; return; }
     this.still += dt; if (this.still < 0.8 || this.still - dt >= 0.8) return;
     if (location.hash !== now) history.replaceState(null, '', now || location.pathname + location.search);

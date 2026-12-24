@@ -3,6 +3,7 @@ import type { MemoryMap } from '../data/memory.ts';
 import { CompileError, type Compiled, compile } from '../lang/index.ts';
 import { disasm } from '../lang/disasm.ts';
 import type { SimFrame } from '../sim/messages.ts';
+import { sheet } from './sheet.ts';
 
 /** Write a program, watch it run. The heavy text editor is only fetched when somebody opens this. */
 
@@ -53,8 +54,9 @@ export class Editor {
     const share = btn('Copy link', () => {
       toLink(this.source).then(async (h) => { history.replaceState(null, '', h); await navigator.clipboard.writeText(location.href); share.textContent = 'Copied'; }).catch(() => { share.textContent = 'It is in the address bar'; }).finally(() => setTimeout(() => { share.textContent = 'Copy link'; }, 1800));
     });
+    const help = sheet(), ask = btn('Cheat sheet', () => { help.hidden = !help.hidden; this.host.hidden = !help.hidden; ask.textContent = help.hidden ? 'Cheat sheet' : 'Back to the code'; if (!help.hidden) help.focus({ preventScroll: true }); });
     btn('Close', () => hooks.close());
-    this.panel.append(this.host, this.status, this.now, this.vars, bar); parent.append(this.panel);
+    this.panel.append(this.host, help, this.status, this.now, this.vars, bar); parent.append(this.panel);
   }
 
   /** what was last put in the editor, or last ran from it */
