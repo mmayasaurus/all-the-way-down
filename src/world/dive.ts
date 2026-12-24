@@ -91,8 +91,12 @@ export class Dive {
   fling(dx: number, dy: number, height: number): void { const k = this.rig.pixel(height), c = Math.cos(this.rig.yaw), s = Math.sin(this.rig.yaw), y = dy / Math.max(0.35, Math.cos(this.rig.pitch)); this.vx = -(dx * c - y * s) * k; this.vy = (dx * s + y * c) * k; }
   private move(x: number, y: number) { this.rig.target.x += x; this.rig.target.y += y; }
 
+  /** somebody else has the controls */
+  pilot: ((dt: number) => boolean) | undefined;
+
   update(dt: number): void {
-    const { rig } = this, old = rig.dist;
+    const { rig } = this; if (this.pilot?.(dt)) { this.settle(); return; }
+    const old = rig.dist;
     let k = 1 - Math.exp(-dt * 9);
     if (this.flight) {
       const f = this.flight, t = rig.target; k = 1;
@@ -127,12 +131,18 @@ export class Dive {
       if (down) { t.x = (t.x - o.x) * k; t.y = (t.y - o.y) * k; t.z = (t.z - o.z) * k; } else { t.x = o.x + t.x * k; t.y = o.y + t.y * k; t.z = o.z + t.z * k; }
       rig.dist *= k; this.goal *= k; this.vx = this.vy = 0; this.goto = undefined; this.looped?.(down ? 1 : -1);
     }
-    if (rig.dist < 1e-7) Object.assign(rig.home, this.site, { s: SHRINK }); else Object.assign(rig.home, { x: 0, y: 0, z: 0, s: 1 });
+    this.settle();
 
     // Keep hold of something.
     const lim = rig.dist > 0.03 ? 0.1 : rig.dist > 1.2e-3 ? 0.08 : 0, t = rig.target;
     if (lim) { t.x = Math.min(lim, Math.max(-lim, t.x)); t.y = Math.min(lim, Math.max(-lim, t.y)); }
     else if (this.onDie || rig.dist < 6e-4) { t.x = Math.min(DIE.x + this.half[0], Math.max(DIE.x - this.half[0], t.x)); t.y = Math.min(DIE.y + this.half[1], Math.max(DIE.y - this.half[1], t.y)); }
+    this.settle();
+  }
+  /** Things that follow from where we are. */
+  private settle(): void {
+    const { rig } = this;
+    if (rig.dist < 1e-7) Object.assign(rig.home, this.site, { s: SHRINK }); else Object.assign(rig.home, { x: 0, y: 0, z: 0, s: 1 });
     rig.pitch = Math.min(1.42, Math.max(-0.2, along(rig.dist, LEAN) + this.leanBy)); rig.yaw = this.turnBy;
   }
 }

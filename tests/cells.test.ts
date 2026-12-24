@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { Layout } from '../src/data/layout.ts';
 import { type Chip, evalExpr } from '../src/sim/chip.ts';
@@ -6,7 +7,7 @@ import { circuits, flopTruth, truth } from '../src/sim/switches.ts';
 
 /** The circuit traced from the drawn shapes must do what the foundry says the cell does. */
 const chip = JSON.parse(readFileSync('public/chip/logic.json', 'utf8')) as Chip;
-const file = readFileSync('public/chip/layout.bin');
+const file = gunzipSync(readFileSync('public/chip/layout.bin.gz'));
 const layout = new Layout(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
 const all = circuits(layout, chip.types), byName = new Map(all.map((c) => [c.name, c]));
 const used = new Set(chip.cells.map((c) => c.t));

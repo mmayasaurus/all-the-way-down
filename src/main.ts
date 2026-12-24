@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Finder } from './data/find.ts';
 import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
 import { MemoryMap } from './data/memory.ts';
+import { pads as landings } from './data/pads.ts';
 import { CARTS, type Cart } from './games/index.ts';
 import { compile } from './lang/index.ts';
 import type { Chip } from './sim/chip.ts';
@@ -21,6 +22,7 @@ import { Dive, along } from './world/dive.ts';
 import { Inner } from './world/inner.ts';
 import { DIE, KEYS, MM, Z } from './world/places.ts';
 import { Rig } from './world/rig.ts';
+import { Tour } from './world/tour.ts';
 import { Stage } from './world/stage.ts';
 import { FULL, paceAt, secondOf } from './world/time.ts';
 
@@ -29,18 +31,27 @@ const app = document.getElementById('app')!;
 const loading = document.createElement('div'); loading.className = 'load'; loading.innerHTML = `${TURTLE}<p>Unpacking a chip…</p>`; document.body.append(loading);
 const grab = async (path: string): Promise<Response> => { const r = await fetch(path); if (!r.ok) throw new Error(`could not load ${path} (${r.status})`); return r; };
 
+/** The layout is squeezed for the trip. Some servers unsqueeze it on the way, so look before you leap. */
+const unpack = async (r: Response): Promise<ArrayBuffer> => {
+  const b = await r.arrayBuffer(), h = new Uint8Array(b, 0, 2);
+  return h[0] === 0x1f && h[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b;
+};
+
 async function start() {
   const [chip, buf, delay] = await Promise.all([
-    grab('chip/logic.json').then((r) => r.json() as Promise<Chip>), grab('chip/layout.bin').then((r) => r.arrayBuffer()), grab('chip/delay.bin').then((r) => r.arrayBuffer()),
+    grab('chip/logic.json').then((r) => r.json() as Promise<Chip>), grab('chip/layout.bin.gz').then(unpack), grab('chip/delay.bin').then((r) => r.arrayBuffer()),
     document.fonts.load('600 40px "Recursive Variable"'), document.fonts.load('900 40px "Recursive Variable"')]);
   const layout = new Layout(buf), nodes = new Nodes(chip, layout), memory = new MemoryMap(chip, layout), rig = new Rig(), stage = new Stage(app, rig.camera), die = new Die(layout, nodes, memory.simBank);
   const find = new Finder(layout, nodes, chip), inner = new Inner(layout, nodes, chip, find);
   Object.assign(die.centre, DIE);
   const netOf = (pin: string) => { const m = /^(.*?)(\d+)$/.exec(pin), p = chip.ports[pin] ?? (m && chip.ports[m[1]]); return p ? p.nets[m && !chip.ports[pin] ? Number(m[2]) : 0] ?? -1 : -1; };
-  const toy = new Handheld({ stateTex: die.stateTex, netOf });
+  const toy = new Handheld({ stateTex: die.stateTex, netOf, pads: landings(layout).map((p) => ({ x: (p.x - layout.w / 2) * UNIT / MM, y: (p.y - layout.h / 2) * UNIT / MM, side: p.side })) });
   stage.scene.add(toy.group, die.group);
-  const dive = new Dive(rig, layout.w * UNIT, layout.h * UNIT), deep = new Deep(die); stage.scene.add(deep.group);
+  const dive = new Dive(rig, layout.w * UNIT, layout.h * UNIT), deep = new Deep(die), tour = new Tour(rig, dive, chip, layout, find); stage.scene.add(deep.group);
+  dive.pilot = (dt) => { if (!tour.on) return false; tour.fly(dt); return true; };
+  tour.onEnd = () => { hud.press('tour', false); document.body.classList.remove('touring'); };
 
+  let shiftX = 0, shiftY = 0;
   const size = () => stage.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio), rig.camera);
   window.addEventListener('resize', size); size();
 
@@ -69,6 +80,7 @@ async function start() {
     fly, home: () => fly(0.24), pause: () => { paused = !paused; }, step: () => send({ t: 'step' }),
     tool: (name, on) => {
       if (on && name !== 'sound') for (const other of ['games', 'break', 'code', 'tour']) if (other !== name && hud.tools.get(other)!.getAttribute('aria-pressed') === 'true') { hud.press(other, false); shut(other); }
+      if (name === 'tour') { if (on) { paused = false; const seen: SimFrame[] = [], look = setInterval(() => { if (last) seen.push(last); if (seen.length < 6) return; clearInterval(look); if (hud.tools.get('tour')!.getAttribute('aria-pressed') === 'true' && tour.start(seen, seen[5])) document.body.classList.add('touring'); }, 130); } else tour.stop(); }
       if (name === 'games') shelf.show(on);
       if (name === 'code') { editor.show(on).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e))); if (on) editor.open(cart.source); }
       document.body.classList.toggle('busy', ['games', 'break', 'code'].some((t) => hud.tools.get(t)!.getAttribute('aria-pressed') === 'true'));
@@ -77,7 +89,7 @@ async function start() {
       if (name === 'break') { breaking = on; canvas.style.cursor = on ? 'crosshair' : ''; breaker.show(on); } },
   });
   const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(place(x, y), 1.9e-6), project: (x, y) => project(x, y), transistors: countTransistors(layout) });
-  const shut = (name: string) => { if (name === 'games') shelf.show(false); if (name === 'code') void editor.show(false); if (name === 'break') { breaking = false; canvas.style.cursor = ''; breaker.show(false); } };
+  const shut = (name: string) => { if (name === 'tour') tour.stop(); if (name === 'games') shelf.show(false); if (name === 'code') void editor.show(false); if (name === 'break') { breaking = false; canvas.style.cursor = ''; breaker.show(false); } };
   const insert = (c: Cart, program = compile(c.source).bytes) => {
     const same = c.id === 'own' && cart.id === 'own' && c.title === cart.title; cart = c; shelf.mark(c);
     if (same) send({ t: 'cart', program }); else toy.setCart(c.title, c.a, c.b, () => send({ t: 'cart', program }));
@@ -93,7 +105,7 @@ async function start() {
 
   // --- hands ---
   const at = (e: { clientX: number; clientY: number }) => [(e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2] as const;
-  window.addEventListener('wheel', (e) => { if ((e.target as Element).closest('.panel')) return; e.preventDefault(); const [x, y] = at(e); dive.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.02 : 0.006)), x, y); hud.hint(undefined); }, { passive: false });
+  window.addEventListener('wheel', (e) => { if ((e.target as Element).closest('.panel')) return; e.preventDefault(); tour.stop(); const [x, y] = at(e); dive.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.02 : 0.006)), x, y); hud.hint(undefined); }, { passive: false });
   const touches = new Map<number, PointerEvent>(), pads = new Map<number, number>(); let vx = 0, vy = 0, travelled = 0, downAt = 0, pointer: { clientX: number; clientY: number } | undefined;
   const padKeys = () => { let b = 0; for (const v of pads.values()) b |= v; return b; };
   /** Which of the console's buttons is here? */
@@ -107,7 +119,7 @@ async function start() {
   canvas.addEventListener('pointerdown', (e) => {
     canvas.setPointerCapture(e.pointerId);
     const b = button(e); if (b) { pads.set(e.pointerId, b); return; }
-    touches.set(e.pointerId, e); vx = vy = 0; travelled = 0; downAt = performance.now();
+    tour.stop(); touches.set(e.pointerId, e); vx = vy = 0; travelled = 0; downAt = performance.now();
   });
   window.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse') pointer = e;
@@ -136,7 +148,7 @@ async function start() {
   const MAP: Record<string, number> = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, ArrowDown: 8, z: 16, x: 32, ' ': 16, Enter: 64, Shift: 128 };
   const key = (down: boolean) => (e: KeyboardEvent) => {
     if ((e.target as Element).closest('.panel') || e.metaKey || e.ctrlKey) return;
-    if (down && (e.key === '+' || e.key === '=' || e.key === '-')) { dive.zoom(e.key === '-' ? 1.6 : 0.62, 0, 0); hud.hint(undefined); }
+    if (down && (e.key === '+' || e.key === '=' || e.key === '-')) { tour.stop(); dive.zoom(e.key === '-' ? 1.6 : 0.62, 0, 0); hud.hint(undefined); }
     const b = MAP[e.key]; if (!b || (e.key === ' ' && e.target instanceof HTMLButtonElement)) return; e.preventDefault(); keys = down ? keys | b : keys & ~b;
   };
   window.addEventListener('keydown', key(true)); window.addEventListener('keyup', key(false)); window.addEventListener('blur', () => { keys = 0; pads.clear(); });
@@ -178,11 +190,11 @@ async function start() {
   const middle = (i: number, x: number, y: number): [number, number] => { const b = find.cellBox(i); return [Math.max(b[0] - x, 0, x - b[2]) + 1, Math.max(b[1] - y, 0, y - b[3]) + 1]; };
 
   hud.root.classList.add('on'); loading.classList.add('off'); setTimeout(() => loading.remove(), 800);
-  Object.assign(window, { rig, die, deep, dive, toy, stage, send, find, inner, chip, layout, nodes, hud, sim: () => last, focusCell: () => inst });
+  Object.assign(window, { rig, tour, die, deep, dive, toy, stage, send, find, inner, chip, layout, nodes, hud, sim: () => last, focusCell: () => inst });
   let then = performance.now();
   const loop = (now: number) => {
     const dt = Math.min(0.05, (now - then) / 1000); then = now;
-    dive.update(dt); rig.apply(); stage.update(rig);
+    slide(dt); dive.update(dt); rig.apply(); stage.update(rig);
     const bits = keys | padKeys(); if (bits !== sentKeys) { sentKeys = bits; send({ t: 'keys', bits }); }
     toy.group.visible = rig.far > 1e-3 && (rig.home.s === 1 || rig.dist < 4e-9); toy.melt(1 - along(rig.far, [[0.06, 0], [0.12, 1]])); toy.press(bits); toy.update(dt);
     rig.placeHome(toy.group, 0, 0, 0, MM);
@@ -201,7 +213,7 @@ async function start() {
     if (outline.visible) { const b = find.cellBox(inst), z = (STACK.li1[0] + 0.15) * 1000 / UNIT_NM, p = outline.geometry.getAttribute('position'); [[0, 1], [2, 1], [2, 3], [0, 3]].forEach(([i, j], k) => p.setXYZ(k, b[i], b[j], z)); p.needsUpdate = true; outline.material.opacity = o * 0.8; }
 
     if (last) {
-      hud.say(describe({ width: viewWidth(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: spot(rig.target), broken: inner.count }));
+      hud.say(tour.saying ?? describe({ width: viewWidth(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: spot(rig.target), broken: inner.count }));
       hud.screen(last, rig.far < 0.028 || rig.home.s !== 1 && rig.dist > 1.6e-9);
     }
     if (last) editor.update(last, paused || hz < 100);
@@ -210,6 +222,14 @@ async function start() {
     stage.render(); requestAnimationFrame(loop);
   };
   const clockish = new Set<number>(); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clockish.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }
+  /** Move the picture over so that an open panel does not cover what you are looking at. */
+  function slide(dt: number) {
+    const p = document.querySelector<HTMLElement>('.panel:not([hidden])'), r = p?.getBoundingClientRect(), wide = innerWidth > 720;
+    const x = r && wide ? r.right / 2 : 0, y = r && !wide ? (r.top - innerHeight) / 2 : 0, k = 1 - Math.exp(-dt * 7);
+    if (Math.abs(x - shiftX) + Math.abs(y - shiftY) < 0.3 && shiftX === x && shiftY === y) return;
+    shiftX = Math.abs(x - shiftX) < 0.3 ? x : shiftX + (x - shiftX) * k; shiftY = Math.abs(y - shiftY) < 0.3 ? y : shiftY + (y - shiftY) * k;
+    if (shiftX || shiftY) rig.camera.setViewOffset(innerWidth, innerHeight, -shiftX, -shiftY, innerWidth, innerHeight); else rig.camera.clearViewOffset();
+  }
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
   function hover() {
     if (!pointer || touches.size || rig.dist > 2.2e-3 || rig.dist < 1.5e-6 || !dive.onDie) { hud.label(undefined); return; }

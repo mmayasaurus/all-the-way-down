@@ -12,7 +12,7 @@ const rounded = (w: number, h: number, r: number, x = 0, y = 0): THREE.Shape => 
 const slab = (s: THREE.Shape, depth: number, bevel = 0, seg = 3, curve = 24) => new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: seg, curveSegments: curve });
 const circle = (x: number, y: number, r: number) => { const p = new THREE.Path(); p.absarc(x, y, r, 0, Math.PI * 2, true); return p; };
 
-export interface ConsoleHooks { stateTex: THREE.Texture; netOf: (pin: string) => number; }
+export interface ConsoleHooks { stateTex: THREE.Texture; netOf: (pin: string) => number; /** landing pads on the chip, in millimetres from its middle */ pads: { x: number; y: number; side: string }[]; }
 
 export class Handheld {
   readonly group = new THREE.Group();
@@ -47,7 +47,7 @@ export class Handheld {
           vec3 copper = vec3(0.105, 0.055, 0.20); vec3 hot = vec3(1.0, 0.62, 0.26);
           c = vec4(mix(copper, hot, s.r * 0.75) + hot * s.g * 1.2, 1.0); }`,
     });
-    this.board(h); this.chip(); this.screen(); this.buttons(); this.body(); this.cartridge();
+    this.board(h); this.chip(h.pads); this.screen(); this.buttons(); this.body(); this.cartridge();
     this.label = this.cartLabel();
   }
 
@@ -167,7 +167,7 @@ export class Handheld {
     this.add(new THREE.BoxGeometry(60, 6, 5), dark, 0, 66.5, Z.boardTop + 2.2);
   }
 
-  private chip(): void {
+  private chip(pads: ConsoleHooks['pads']): void {
     const [cx, cy] = PCB.chip, g = new THREE.Group(); g.position.set(cx, cy, 0); this.group.add(g);
     const base = Z.boardTop + 0.25, top = Z.chipTop, floor = Z.dieTop - 0.06;
     const ceramic = new THREE.MeshPhysicalMaterial({ color: 0x5c4460, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5 });
@@ -196,7 +196,8 @@ export class Handheld {
       put(legs, n, t * PCB.lead, 12.6, base + 0.7, 0.8, 1.6, 0.16); put(legs, n + 1, t * PCB.lead, 14.1, base - 0.12, 0.8, 1.7, 0.16);
       const f = put(fingers, n / 2, t * 0.42, 3.15, floor + 0.36, 0.24, 1.25, 0.05); n += 2;
       // from the pad on the die (see die geometry) up, over and down to the finger
-      const pad = new THREE.Vector3(s === 's' || s === 'n' ? t * 0.1536 : t * 0.128, s === 's' || s === 'n' ? -0.753 : -0.935, Z.dieTop + 0.004).applyQuaternion(q);
+      const along = s === 'n' || s === 's' ? 'x' : 'y', here = pads.filter((p) => p.side === s).sort((p, r) => p[along] - r[along])[i] ?? { x: 0, y: 0 };
+      const pad = new THREE.Vector3(here.x, here.y, Z.dieTop + 0.008);
       const tip = new THREE.Vector3(t * 0.42, -2.7, floor + 0.385).applyQuaternion(q);
       const c = new THREE.CubicBezierCurve3(pad, pad.clone().lerp(tip, 0.1).setZ(Z.dieTop + 0.34), pad.clone().lerp(tip, 0.55).setZ(Z.dieTop + 0.38), tip);
       tube(c, 0.0127, wires, idx); void f;
@@ -331,7 +332,7 @@ void main() {
   float aa = max(px * 3.0, 0.004);
   float stripe = smoothstep(0.10, 0.10 + aa, inx) * (1.0 - smoothstep(0.90 - aa, 0.90, inx)) * smoothstep(0.07, 0.07 + aa, f.y) * (1.0 - smoothstep(0.93 - aa, 0.93, f.y));
   vec3 mask = k == 0 ? vec3(1.0, 0.03, 0.01) : k == 1 ? vec3(0.02, 1.0, 0.05) : vec3(0.02, 0.06, 1.0);
-  vec3 sub = (col + 0.004) * mask * stripe * 3.4 + vec3(0.004, 0.005, 0.007);
+  vec3 sub = (col + 0.004) * mask * stripe * 1.7 + vec3(0.004, 0.005, 0.007);
   float near = 1.0 - smoothstep(0.05, 0.20, px);
   vec3 o = mix(flat_, sub, near) * 1.25;
   float view = pow(max(dot(normalize(vN), normalize(vV)), 0.0), 0.5);
