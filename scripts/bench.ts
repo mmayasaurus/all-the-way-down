@@ -3,7 +3,7 @@ import type { Chip } from '../src/sim/chip.ts';
 import { Cartridge } from '../src/sim/devices.ts';
 import { GateSim } from '../src/sim/gatesim.ts';
 
-const chip = JSON.parse(readFileSync(process.env.CHIP ?? 'hw/out/logic.json', 'utf8')) as Chip;
+const chip = JSON.parse(readFileSync(process.env.CHIP ?? 'public/chip/logic.json', 'utf8')) as Chip;
 const t0 = performance.now();
 const probe = await GateSim.create(chip);
 process.stdout.write(`compiled ${probe.gateCount} cells in ${(performance.now() - t0).toFixed(0)} ms\n`);

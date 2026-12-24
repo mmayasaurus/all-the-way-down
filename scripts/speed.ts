@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import type { Chip } from '../src/sim/chip.ts';
 import { Cartridge } from '../src/sim/devices.ts';
 import { CHUNK, GateSim } from '../src/sim/gatesim.ts';
-const chip = JSON.parse(readFileSync(process.env.CHIP ?? 'hw/out/logic.json', 'utf8')) as Chip;
+const chip = JSON.parse(readFileSync(process.env.CHIP ?? 'public/chip/logic.json', 'utf8')) as Chip;
 CHUNK.size = Number(process.argv[2] ?? CHUNK.size);
 const sim = await GateSim.create(chip);
 // addi x1,x1,1 ; add x2,x2,x1 ; xor x3,x3,x2 ; sw x3,1024(x0) ; lw x4,1024(x0) ; slli x5,x4,3 ; j -24

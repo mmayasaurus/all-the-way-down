@@ -12,7 +12,7 @@ if (process.argv.includes('--asm')) for (let i = out.codeStart / 4; i < out.word
   if (fn) process.stdout.write(`\n${fn[0]}:\n`);
   process.stdout.write(`${(i * 4).toString(16).padStart(5)}  ${disasm(out.words[i], i * 4).padEnd(28)} ${l.lib ? 'lib' : ''}${l.line}\n`);
 }
-const sim = await GateSim.create(JSON.parse(readFileSync(process.env.CHIP ?? 'hw/out/logic.json', 'utf8')) as Chip), cart = Cartridge.fromProgram(out.bytes), scr = new Screen();
+const sim = await GateSim.create(JSON.parse(readFileSync(process.env.CHIP ?? 'public/chip/logic.json', 'utf8')) as Chip), cart = Cartridge.fromProgram(out.bytes), scr = new Screen();
 const max = Number(process.argv[3]) || 1000000; let c = 0;
 for (; c < max; c++) {
   if (c === 8) sim.nets[sim.rstNet] = 1;
