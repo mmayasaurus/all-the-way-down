@@ -1,0 +1,85 @@
+# How it works
+
+Every picture on the page is drawn from the same three files, and all three came out of the finished
+chip layout. Nothing was drawn by hand to look like a chip.
+
+```
+hw/rtl/*.v          the design, about 740 lines of Verilog
+   │  LibreLane: synthesis, placement, clock tree, routing, checks
+   ▼
+the layout          cells, wires and vias, and a timing report for every pin
+   │  hw/extract: KLayout and Yosys scripts
+   ▼
+public/chip/logic.json      which gates there are and what connects to what
+public/chip/layout.bin.gz   every rectangle, and which wire it belongs to
+public/chip/delay.bin       how long each gate takes to react
+   │
+   ▼
+the page            src/sim runs it, src/world draws it, src/ui explains it
+```
+
+## Running the gates
+
+`src/sim/gatesim.ts` sorts the chip's 8,139 working gates so that each one comes after everything it
+listens to, then writes a WebAssembly module with a few instructions per gate. One call is one tick of
+the clock: all the gates settle, then all the flip-flops and memories capture at once. The module knows
+nothing about processors. It only knows gates.
+
+On an M-series laptop it manages about 600,000 ticks a second. The console runs at 245,760, which is
+exactly 60 frames of 4,096 ticks. The real chip was laid out for 12.5 million, but the games were
+written for this speed.
+
+Cutting a transistor recompiles the module, which takes about 20 ms, with a new truth table for the
+damaged gate. The table is worked out by `src/sim/switches.ts` from the gate's transistors, by asking
+which nodes are still joined to power and which to ground. When both or neither are, the stronger side
+wins or the node keeps its charge. That is why a cut transistor sometimes changes nothing, sometimes
+gives a wrong answer for one combination of inputs, and sometimes turns a gate into a tiny memory.
+
+## Slowing time down
+
+Above a few thousand ticks a second, a wire's brightness is how often it was at 1 during the last frame.
+Zoom in and time slows, until you are watching one tick last several minutes.
+
+At that point `src/sim/ripple.ts` takes over. It knows the state before the tick and the state after,
+and fills in the journey: the clock edge spreads through its tree of repeaters, the flip-flops change,
+and the news ripples outwards, each gate taking as long as the timing analysis of the layout says. A
+typical tick has around 550 changes and the last one lands about 51 ns in. Very deep down, it skips
+ticks in which the gate you are looking at does nothing, and says so.
+
+## Drawing it
+
+The chip is about 19 million boxes. `src/world/die` cuts it into tiles 41 µm across and builds only the
+ones near the camera, as instanced boxes that look up their own wire's voltage in a small texture. The
+view from far away is a 4,096-pixel map that stores wire numbers instead of colours, so it lights up
+with the same voltages as the boxes and one can fade into the other.
+
+Floating point runs out long before nine orders of magnitude do. So the camera never moves: it always
+sits one unit from the thing it is looking at, and the world is scaled and shifted around it
+(`src/world/rig.ts`). Positions are kept in double precision until the last moment.
+
+Below about 4 µm the chip is sliced open at the transistor you are heading for (`src/world/deep.ts`).
+Which regions the slice passes through comes from the layout. Their depth does not, because a layout is
+a stack of flat drawings: the profile of the source and drain, the trench and the channel are typical
+shapes for this kind of process, drawn to look right. The gate is 150 nm long and its glass 4 nm thick,
+as in the real process. The silicon atoms sit on the real crystal lattice, seen along its [110]
+direction. The electrons are dots that drift the right way, far too slowly and far too few.
+
+One atom in every 9.6 nm is marked, and holds the console again, a billion times smaller. When the view
+gets close enough the two swap places, which nobody can see, because they are the same model.
+
+## The game's own language
+
+The console is programmed in a small C (`src/lang`). It has `int`, `short`, `char`, arrays, pointers,
+functions and sprites, and a compiler with an optimiser and a register allocator that turns out RV32E
+machine code in a few milliseconds. The built-in games are between 900 and 5,700 bytes.
+`scripts/fuzz.ts` writes random programs, compiles them with this and with the computer's own C
+compiler, and checks that they agree.
+
+The Code panel can fly you to a variable: the compiler knows its address, `hw/extract/geometry.py`
+worked out which memory cell holds each bit, and the numbers over the cells are read from the running
+memory.
+
+## Hearing it
+
+The chip has two sound wires. The loudspeaker gets their average, 48,000 times a second. Point at any
+other wire with the sound on and the speaker is connected to that instead.

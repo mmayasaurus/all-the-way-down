@@ -1,7 +1,101 @@
 # All the Way Down
 
-A see-through handheld game console you can zoom into without ever stopping: from the game on the
-screen, through the circuit board, into the chip, past the logic gates, to the transistors running it.
+**[Open it in your browser](https://mmayasaurus.github.io/all-the-way-down/)** and scroll.
 
-**Status: under construction.** Nothing below this line is finished yet; this README will only claim
-what has been built and checked.
+![Zooming from a game console into its circuit board, its chip, a logic gate, a transistor and an atom, which has the same console inside it](docs/loop.gif)
+
+A see-through game console you can zoom into without ever stopping. Past the screen is the circuit
+board. On the board is a chip. In the chip are wires, then gates, then transistors, then atoms. One of
+the atoms is not silicon.
+
+The chip is a finished design for a real 130-nanometre process: a small RISC-V computer with
+763,000 transistors. The game on the screen runs on its gates, all of them, right there in the page.
+The wires that light up are the wires that are at 1. Cut a transistor and the game breaks.
+
+## Things to try
+
+- **Play.** Arrow keys, `Z` and `X`, a gamepad, or the buttons on the console itself. There are eight
+  cartridges and they play themselves until you take over.
+- **Fall in.** Scroll, pinch or press `+`. Time slows as you go down, until you can watch one tick of the
+  clock ripple through the gates.
+- **Break it.** Pick *Break* and tap a transistor, or let the page choose. Hold `R` to rewind time.
+- **Point at a wire.** It lights up from end to end and shows its last 64 ticks. Turn on *Sound* and
+  you can hear it.
+- **Rewrite the game.** *Code* opens the source of whatever is running. Change a line and the chip runs
+  it a moment later. Click a variable to fly to the memory cells that hold it.
+- **Send somebody a place.** The address bar remembers where you are and what you broke.
+- **Find the turtles.** They are on the chip, in metal.
+
+## What is real, and what is not
+
+| Real | Made up |
+| --- | --- |
+| The processor, written for this in Verilog and laid out with open tools | The console, its circuit board and the package. Only the wiring between them matches the chip's pins |
+| Every wire, contact and transistor on the chip, in its place and at its size | The colours |
+| Every 1 and 0, on every wire and in every memory cell | Electrons are dots: far too few, far too slow |
+| The order in which gates switch, and how long each takes, from the timing analysis of the layout | The shape of the silicon *under* each transistor. A layout is flat, so the depth is a typical profile |
+| What happens when you cut a transistor, worked out from the ones that are left | The atoms are tidier than nature, and there is probably no console in them |
+
+Nobody has made this chip. [The state of its layout](docs/CHIP.md) says which checks it passes and which
+it does not.
+
+## Is it honestly running on the gates?
+
+That is the claim worth doubting, so there are tests for it.
+
+- The gates come out of the finished layout, not out of the source code. For all eight games they match a
+  simulation of the Verilog source on every pin, on every one of 24 million clock ticks, and leave the same
+  8 KB in memory (`scripts/trace.ts`). A shorter version runs on every push.
+- They pass the 42 official [riscv-tests](https://github.com/riscv-software-src/riscv-tests) for the
+  instructions this processor has.
+- Every kind of gate on the chip is also simulated from the transistors drawn in its layout, for every
+  combination of inputs, and gives the answers the foundry says it should.
+- The slow-motion simulator, which plays each gate at its own speed, ends every tick with every wire where
+  the fast one says it should be.
+- It does not matter what the flip-flops and memory hold when the power comes on.
+
+And one for fun: `scripts/breaks.ts` cut 1,800 transistors, one at a time, and watched the game for three
+seconds each. 1,138 cuts made no visible difference, 414 made a lively mess, 224 froze the picture and 4
+crashed the processor outright.
+
+## Run it yourself
+
+```
+npm install
+npm run dev      # http://localhost:5199
+npm test
+```
+
+It was built with Node 22 and 24. The chip files are in the repository, so you do not need any chip tools.
+To build the chip again you need Docker and patience: see [docs/CHIP.md](docs/CHIP.md).
+
+[How it works](docs/HOW-IT-WORKS.md) explains the simulator, the renderer and the tiny C compiler.
+
+| | |
+| --- | --- |
+| `hw/rtl` | the chip, in Verilog |
+| `hw/chip`, `hw/pads`, `hw/art` | how it is laid out, its ring of pads, and the turtles |
+| `hw/extract` | turns the layout into what the page needs |
+| `src/sim` | runs the gates |
+| `src/world` | draws everything |
+| `src/lang`, `src/games` | the compiler, and eight games for it |
+| `scripts` | checks, benchmarks and the camera that filmed the picture above |
+
+## How it was made
+
+Claude, an AI made by Anthropic, designed and built this in a single 16-hour run. The brief was to make
+something amazing, with the choice of what left open. No person wrote or reviewed the code, the Verilog or
+these words before they were published, so if you find a mistake, please open an issue.
+
+## Thanks
+
+To [Visual 6502](http://www.visual6502.org/), which showed that you can watch a processor think. To
+SkyWater and Google for the [open process kit](https://github.com/google/skywater-pdk), to
+[OpenRAM](https://github.com/VLSIDA/OpenRAM) for the memory, to
+[LibreLane](https://github.com/librelane/librelane), [KLayout](https://www.klayout.de/), Magic, Netgen,
+Yosys, OpenROAD and [Verilator](https://www.veripool.org/verilator/) for everything between Verilog and
+metal, and to [suanpan](https://github.com/lai3d/suanpan) for working out how to put a ring of pads round
+it. The page uses [three.js](https://threejs.org/), [CodeMirror](https://codemirror.net/) and the
+[Recursive](https://www.recursive.design/) typeface.
+
+Apache-2.0. See [NOTICE](NOTICE) for what came from elsewhere.

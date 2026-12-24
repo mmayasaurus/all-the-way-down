@@ -1,0 +1,16 @@
+All the Way Down
+Copyright 2026 mmayasaurus. Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project contains or is built from work by others:
+
+* SkyWater SKY130 process design kit, Apache-2.0, https://github.com/google/skywater-pdk
+  The shapes, logic and timing of the standard cells and pad cells in public/chip come from this kit.
+* SKY130 SRAM macros made with OpenRAM, Apache-2.0, https://github.com/VLSIDA/sky130_sram_macros
+  The four memory blocks in public/chip come from this library.
+* suanpan by lai3d, Apache-2.0, https://github.com/lai3d/suanpan
+  hw/chip/chip.yaml and hw/pads follow its recipe for a ring of pads.
+* riscv-tests, BSD-3-Clause, https://github.com/riscv-software-src/riscv-tests
+  hw/isa/bin holds compiled copies. The licence is in hw/isa/LICENSE.riscv-tests.
+
+The web page also ships three.js (MIT), CodeMirror and Lezer (MIT), and the Recursive typeface
+(SIL Open Font License 1.1), all installed through npm.
