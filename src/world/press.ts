@@ -79,22 +79,24 @@ export class Press extends Journey {
     const title = 'What happens when you press a button?';
     this.add(2.4, 0, 0, 0, this.home, { say: { title, body: 'Here are two consoles, alike down to the last bit. In a moment somebody presses A on one of them and leaves the other alone.' }, until: () => { const f = hooks.frame(); return !!f?.ready && f.clocks > 330000; } });
     this.add(3.6, 0, 0, 0, this.home, { act: () => { this.alone = 0; hooks.send({ t: 'whatif', alone: 1 << A }); } });
-    this.add(2.6, (kx - 4) * MM, (ky + 1) * MM, 0, 0.115 * this.back, { act: () => { this.pace = 0; this.keys = 1 << A; this.touched = true; this.alone = 0; hooks.send({ t: 'whatif', alone: 1 << A }); }, say: { title: 'One finger', body: 'Time is standing still. From now on only one thing is lit: whatever is different in the console that was touched. So far, that is a single strip of copper.' } });
+    this.add(2.6, (kx - 4) * MM, (ky + 1) * MM, 0, 0.115 * this.back, { act: () => { this.pace = 0; this.keys = 1 << A; this.touched = true; this.alone = 0; hooks.send({ t: 'whatif', alone: 1 << A }); } });
     // Along the copper, to the chip.
     const route = PCB.routes.find((r) => r.net === `key${A}`)!, from = (p: number[]) => Math.hypot(p[0] - PCB.chip[0], p[1] - PCB.chip[1]), pts = from(route.pts[0]) < from(route.pts[route.pts.length - 1]) ? [...route.pts].reverse() : route.pts, zb = Z.boardTop * MM;
     // Start where the copper comes out from under the button.
     const [p, q] = pts, len = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(1, 11 / len), path = [[p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k], ...pts.slice(k < 1 ? 1 : 2)];
-    this.add(3.0, path[0][0] * MM, path[0][1] * MM, zb, 0.034);
+    this.add(4.0, path[0][0] * MM, path[0][1] * MM, zb, 0.034, { say: { title: 'One finger', body: 'Time is standing still. From now on only one thing is lit: whatever is different in the console that was touched. So far, that is a single strip of copper.' } });
     path.slice(1).forEach(([x, y], i) => { const [a, b] = path[i], far = Math.hypot(x - a, y - b); if (far > 0.4) this.add(Math.max(0.3, far / 15), x * MM, y * MM, zb, 0.030); });
     const end = path[path.length - 1];
     this.add(2.0, (pad.x + end[0] * MM) / 2, (pad.y + end[1] * MM) / 2, DIE.z, 0.019, { say: { title: 'Knock, knock', body: 'Up a leg of the chip, along a gold wire, on to a pad, and in.' } });
     this.add(2.6, pad.x, pad.y, DIE.z, 0.0016);
     near(3.0, { x: (pad.x + p1.x) / 2, y: (pad.y + p1.y) / 2 }, Math.max(2.4e-4, Math.hypot(pad.x - p1.x, pad.y - p1.y) * 1.15));
     near(3.0, p1, 1.5e-5, { say: { title: 'Nobody has noticed yet', body: 'The news has got as far as the door of a flip-flop. But a flip-flop only looks up when the clock ticks, and the clock has stopped. Let us give it a push.' } });
-    near(3.4, p1, 1.2e-5, { act: () => { this.pace = 0.42; }, until: () => differs(f1.q) });
-    near(2.8, p1, 1.2e-5, { say: { title: 'Tick', body: 'It has copied the 1 at its door, and will hold on to it until the next tick.' } });
-    near(2.6, p2, 1.2e-5, { say: { title: 'Once more, to be sure', body: 'Fingers do not keep time. If one lands just as the clock ticks, a flip-flop can dither between 0 and 1. So a second one asks the first, a tick later, when it has made up its mind.' }, act: () => { this.pace = 0.42; }, until: () => differs(f2.q) });
-    near(2.6, p2, 1.3e-5, { act: () => { this.pace = 0; } });
+    // Once the tick has come, stop the clock, or the next one would arrive before it has been introduced.
+    const caught = (n: number) => { if (!differs(n)) return false; this.pace = 0; return true; };
+    near(5.6, p1, 1.2e-5, { act: () => { this.pace = 0.42; }, until: () => caught(f1.q) });
+    near(5.0, p1, 1.2e-5, { say: { title: 'Tick', body: 'It has copied the 1 at its door, and will hold on to it until the next tick.' } });
+    near(4.0, p2, 1.2e-5, { say: { title: 'Once more, to be sure', body: 'Fingers do not keep time. If one lands just as the clock ticks, a flip-flop can dither. So a second one asks the first, a tick later, when it has made up its mind.' }, act: () => { this.pace = 0.42; }, until: () => caught(f2.q) });
+    near(3.0, p2, 1.3e-5, { act: () => { this.pace = 0; } });
     near(3.0, p2, 2.4e-4, { say: { title: 'Then, nothing', body: 'The game only looks at its buttons once per picture. Until it does, this one bit is all the difference there is.' }, act: () => { const mine = new Set(chain.map((f) => f.q)); go([...this.flops.keys()].filter((n) => !mine.has(n)), true); }, until: () => !!this.lands });
     near(2.8, p2, 2.4e-4, { act: () => this.asked(near, on, go) });
     this.on = true; return true;
@@ -110,8 +112,8 @@ export class Press extends Journey {
     const steer = [...this.flops.values()].filter((f) => chip.modules[chip.cells[f.cell].m] === 'u_core.u_pc').map((f) => f.q);
     near(3.4, b, 1.6e-5, { act: () => go(steer) });
     const c = on({ x: L.w / 2, y: L.h / 2 });
-    near(3.0, c, 4.6e-4, { until: () => !!this.lands, say: { title: 'A fork in the road', body: 'If a button is down, do this; if not, do that. The two processors have marched in step until now, instruction for instruction. Here is where they part.' } });
-    near(2.5, c, 4.6e-4, { act: () => { this.pace = 0.35; } });
+    near(3.8, c, 4.6e-4, { until: () => !!this.lands, say: { title: 'A fork in the road', body: 'If a button is down, do this; if not, do that. The two processors have marched in step until now, instruction for instruction. Here is where they part.' } });
+    near(4.0, c, 4.6e-4, { act: () => { this.pace = 0.35; } });
     near(5.0, c, 5.2e-4, { act: () => { this.pace = 1.6; this.note = ''; }, say: { title: 'And they never meet again', body: 'Each tick, the difference leaks into something new. One of them is starting a game. The other is still waiting for somebody.' } });
     near(3.0, c, 5.6e-4, { act: () => { this.pace = 14; } });
     near(3.5, c, 9e-4, { act: () => { this.pace = 700; } });

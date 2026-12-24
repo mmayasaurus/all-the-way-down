@@ -59,8 +59,8 @@ export class Tour extends Journey {
     // Along the copper.
     const route = PCB.routes.find((r) => r.net === 'lcd_d3')!, chipEnd = Math.hypot(route.pts[0][0] - PCB.chip[0], route.pts[0][1] - PCB.chip[1]) < Math.hypot(route.pts[route.pts.length - 1][0] - PCB.chip[0], route.pts[route.pts.length - 1][1] - PCB.chip[1]);
     const pts = chipEnd ? [...route.pts].reverse() : route.pts, zb = Z.boardTop * MM;
-    add(2.6, (px + pts[0][0] * MM) / 2, (py + pts[0][1] * MM) / 2, 0, 0.09, { title: 'The colour arrives on a wire', body: 'This strip of copper carries one bit of it. The screen looks at the wire once for every dot, up to a quarter of a million times a second.' }, 0.12);
-    add(2.2, pts[0][0] * MM, pts[0][1] * MM, zb, 0.026, undefined, 0.2);
+    add(3.4, (px + pts[0][0] * MM) / 2, (py + pts[0][1] * MM) / 2, 0, 0.09, { title: 'The colour arrives on a wire', body: 'This strip of copper carries one bit of it. The screen looks at the wire once for every dot, up to a quarter of a million times a second.' }, 0.12);
+    add(3.2, pts[0][0] * MM, pts[0][1] * MM, zb, 0.026, undefined, 0.2);
     pts.slice(1).forEach(([x, y], i) => { const [a, b] = pts[i], far = Math.hypot(x - a, y - b); if (far > 0.4) add(Math.max(0.35, far / 9), x * MM, y * MM, zb, 0.024, undefined, 0.2 - i * 0.03); });
     const pad = on(T.pad.x, T.pad.y);
     add(2.6, (pad.x + pts[pts.length - 1][0] * MM) / 2, (pad.y + pts[pts.length - 1][1] * MM) / 2, DIE.z, 0.021, { title: 'Into the chip', body: 'The copper stops at a leg of the chip. A gold wire carries the bit the last few millimetres, to a pad on the silicon.' });
