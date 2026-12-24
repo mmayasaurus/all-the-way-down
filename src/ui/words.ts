@@ -68,7 +68,7 @@ export function wordsFor(chip: Chip, c: Cell): { name: string; rule: string } {
 /** 'a NOR gate', 'an AND gate', 'a repeater' */
 export function withArticle(name: string): string {
   const asks = /^(\w+\?) gate$/.exec(name)?.[1]; if (asks) return `a gate that asks “${asks}”`;
-  const n = /^[A-Z]{2,}\b/.test(name) ? name : name.toLowerCase(); return `${/^[aeo]/i.test(n) ? 'an' : 'a'} ${n}`;
+  const n = /^[A-Z]{2,}\b/.test(name) ? name : name.toLowerCase(); return /^one /.test(n) ? n : `${/^([aeo]|X)/.test(n) || /^[AEO]/.test(n) ? 'an' : 'a'} ${n}`;
 }
 export function blockOf(chip: Chip, m: number): [string, string] { return BLOCKS[chip.modules[m]] ?? BLOCKS[chip.modules[m]?.split('.')[0]] ?? BLOCKS.top; }
 

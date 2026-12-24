@@ -52,7 +52,9 @@ function look(): Uint8Array {
 let twin: Machine | undefined, spare: Machine | undefined, rip2: Ripple, alone = 0 /* the buttons it does not feel */, healthy = false /* ours is damaged and it is not */, late = 0, changes2: Change[] = [], next2 = 0, shown2: Uint8Array, apart: Uint16Array;
 /** Run ahead, both together, to just before the tick after which they disagree about one of these wires. */
 let aim: Aim | undefined;
-interface Aim { nets: number[]; ran: number; /** how many wires differed at the start, if it is the first stirring we are after */ calm?: number; before?: [Moment, Moment | undefined]; }
+/** both consoles as they were when they were last the same, if ours is the damaged one */
+let origin: Moment | undefined;
+interface Aim { nets: number[]; ran: number; /** stop as soon as anything at all differs */ first?: boolean; /** how many wires differed at the start, if it is the first stirring we are after */ calm?: number; before?: [Moment, Moment | undefined]; }
 
 // --- history ---
 const past: Moment[] = [], EVERY = 1 / 8, KEEP = 480 /* a minute */;
@@ -60,7 +62,7 @@ let sincePast = 0, rewinding = false, sinceRecall = 0;
 
 function boot(program: Uint8Array) {
   it.boot(program, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)); past.length = 0; phase = 1; owed = 0;
-  if (healthy && twin) { twin.copy(it); aim = undefined; } else part();
+  if (healthy && twin) { twin.copy(it); origin = it.save(); aim = undefined; } else { part(); origin = undefined; }
 }
 /** The two consoles go their separate ways, and we stay with ours. */
 function part() { twin = undefined; healthy = false; aim = undefined; changes2 = []; next2 = 0; }
@@ -194,6 +196,21 @@ function chase(a: Aim) {
   return { level, busy: new Uint8Array(level.length), done: 0, odd: shown.map((v, i) => (v !== shown2[i] ? 255 : 0)) };
 }
 
+/** Go looking for the first thing our chip gets wrong. */
+function seek(a: Aim) {
+  const on = sound, t0 = performance.now(), other = twin!, wrong: number[] = []; sound = false;
+  while (aim) {
+    for (let j = 0; j < 32 && !wrong.length; j++) {
+      sim.settle(); other.sim.settle(); const p = sim.nets, q = other.sim.nets; for (let i = 0; i < p.length; i++) if (p[i] !== q[i]) wrong.push(i);
+      if (!wrong.length) { tick(); a.ran++; }
+    }
+    if (wrong.length || a.ran > 491520) { aim = undefined; send({ t: 'there', ticks: a.ran, lands: wrong }); } else if (performance.now() - t0 > 12) break;
+  }
+  sound = on; still();
+  const level = shown.map((v) => v * 255);
+  return { level, busy: new Uint8Array(level.length), done: 0, odd: shown.map((v, i) => (v !== shown2[i] ? 255 : 0)) };
+}
+
 /** Fast enough that only finished pictures are worth showing. Stopping the clock does not change that. */
 let brisk = true;
 function frame(filming?: number) {
@@ -201,7 +218,7 @@ function frame(filming?: number) {
   const now = performance.now(), dt = filming ?? Math.min(0.05, (now - last) / 1000); last = now; patience = filming ? Infinity : 24;
   if (hz) brisk = hz > 60000; const tidy = brisk && !rewinding;
   feel(); let r: { level: Uint8Array; busy: Uint8Array; done: number; odd?: Uint8Array };
-  if (aim && twin) r = chase(aim);
+  if (aim && twin) r = aim.first ? seek(aim) : chase(aim);
   else if (rewinding) { recall(dt); r = fast(0); }
   else if (hz >= SLOW) { if (phase < 1) phase = 1; owed += dt * hz; const n = Math.floor(owed); owed -= n; r = fast(n); remember(dt * Math.min(1, (hz / 245760) * 4)); }
   else r = slow(dt);
@@ -249,7 +266,12 @@ async function handle(m: ToSim) {
       if (!spare) { spare = new Machine(await GateSim.create(sim.chip)); rip2 = new Ripple(spare.sim, delays); }
       // Two consoles about to stand still should do so with a whole picture on their screens.
       if (m.alone) for (let i = 0; i < 8192 && !it.resting && !it.halted; i++) it.tick();
-      const same = m.healthy ? [] : faults; await spare.sim.rebuild(same); rip2.setFaults(same); spare.copy(it); alone = m.alone; spare.press(keys & ~alone); healthy = !!m.healthy; late = 0; twin = spare; still(); break;
+      const same = m.healthy ? [] : faults; await spare.sim.rebuild(same); rip2.setFaults(same); spare.copy(it); alone = m.alone; spare.press(keys & ~alone); healthy = !!m.healthy; late = 0; twin = spare; if (healthy) origin = it.save(); still(); break;
+    }
+    case 'first': {
+      if (!origin || !spare) break;
+      rewinding = false; past.length = 0; owed = 0; hz = 0; await spare.sim.rebuild([]); rip2.setFaults([]); it.load(origin); spare.load(origin); it.press(keys); spare.press(keys);
+      alone = 0; healthy = true; late = 0; twin = spare; aim = { nets: [], ran: 0, first: true }; still(); break;
     }
     case 'until': if (twin) aim = { nets: m.nets, ran: 0, calm: m.early ? spread() : undefined }; break;
     case 'sound': sound = m.on; outN = 0; break;

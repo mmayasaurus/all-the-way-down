@@ -76,6 +76,19 @@ became of the picture. `scripts/breaks.ts` did most of that, and `src/games/muse
 describe what can be seen. A cause is only given where it was checked: under *Totem poles*, for instance, the
 painter's height register really does read 40 where the program wrote 8.
 
+## Fixing it
+
+The repair shop turns that round. It cuts a transistor and does not say which. A few thousand ticks later the
+damage is everywhere, and looking for it there is hopeless. So the page goes back to the moment of the cut, runs
+both chips one tick at a time, and compares every wire after each. It stops at the first tick in which anything
+differs, before the clock has let a flip-flop take the mistake in. What is lit then is one wrong answer and
+whatever has been worked out from it since the last tick: usually a handful of wires, 455 in the worst case.
+
+Every gate on that trail has something wrong going in, except one. That is the broken gate, and it makes the
+puzzle fair. `scripts/jobs.ts` checked it for every console in the shop, breaking each at three different moments,
+and left out the few where it did not hold. One of those was a flip-flop whose output comes back round to its own
+input, so that nothing on the trail looked like the start of it.
+
 ## Drawing it
 
 The chip is about 19 million boxes. `src/world/die` cuts it into tiles 41 µm across and builds only the

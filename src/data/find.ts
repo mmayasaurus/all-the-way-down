@@ -58,12 +58,13 @@ export class Finder {
     const off = (f: FetSpot) => Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1));
     return this.fets(i).reduce((a, b) => (off(b) < off(a) ? b : a));
   }
-  /** The topmost routed wire under a point, looking only at layers from `low` to `high`. */
-  wireAt(x: number, y: number, low: number, high: number): number {
+  /** The topmost routed wire under a point, looking only at layers from `low` to `high`, and if there is an `only`, at the wires it approves of. */
+  wireAt(x: number, y: number, low: number, high: number, only?: (net: number) => boolean): number {
     const L = this.layout, box = L.get('wireBox'), layer = L.get('wireLayer'), net = L.get('wireNet'), G = 4096;
     if (!this.wires) { this.wires = new Map(); for (let i = 0; i < layer.length; i++) for (let gx = Math.floor(box[i * 4] / G); gx <= Math.floor(box[i * 4 + 2] / G); gx++) for (let gy = Math.floor(box[i * 4 + 1] / G); gy <= Math.floor(box[i * 4 + 3] / G); gy++) { const k = gx * 4096 + gy; (this.wires.get(k) ?? this.wires.set(k, []).get(k)!).push(i); } }
     let best = -1, top = -1;
-    for (const i of this.wires.get(Math.floor(x / G) * 4096 + Math.floor(y / G)) ?? []) { const l = layer[i]; if (l < low || l > high || l <= top || net[i] < 2 || net[i] === 65535) continue; if (x >= box[i * 4] - 12 && x <= box[i * 4 + 2] + 12 && y >= box[i * 4 + 1] - 12 && y <= box[i * 4 + 3] + 12) { top = l; best = net[i]; } }
+    const slack = only ? 40 : 12;
+    for (const i of this.wires.get(Math.floor(x / G) * 4096 + Math.floor(y / G)) ?? []) { const l = layer[i]; if (l < low || l > high || l <= top || net[i] < 2 || net[i] === 65535 || only && !only(net[i])) continue; if (x >= box[i * 4] - slack && x <= box[i * 4 + 2] + slack && y >= box[i * 4 + 1] - slack && y <= box[i * 4 + 3] + slack) { top = l; best = net[i]; } }
     return best;
   }
   private wires: Map<number, number[]> | undefined;

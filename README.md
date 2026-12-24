@@ -23,6 +23,9 @@ well break.
 - **Break it.** Pick *Break* and tap a transistor, or let the page choose. From then on a healthy console runs
   next to yours, and the page can light up every wire and every bit that is not as it should be. Hold `R` to
   rewind time.
+- **Fix it.** Under *Fix* there is a repair shop, with 158 broken consoles in line. In each, one transistor out of
+  765,382 is cut, and you have to find it. Run it next to one that works, stop time at the first mistake, and
+  follow the light back to the gate where it begins: what goes in is right, and what comes out is wrong.
 - **Visit the museum.** It is under *Break*: twenty-four consoles with one transistor cut in each. A turtle that
   keeps getting longer, a game that spells SCORE as QAMPE, and twelve Mandelbrot sets drawn by chips that cannot
   quite add up.

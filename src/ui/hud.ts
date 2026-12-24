@@ -25,7 +25,7 @@ export const MARKS: Mark[] = [
 const LIKE: [number, string][] = [[2.4e-2, 'a coin'], [6e-3, 'a grain of rice'], [1.2e-3, 'a pinhead'], [2e-4, 'a full stop'], [7e-5, 'a hair’s width'], [8e-6, 'a blood cell'], [1.6e-6, 'a bacterium'], [1e-7, 'a virus'], [2.4e-8, 'a ribosome'], [2.2e-9, 'a strand of DNA'], [4.6e-10, 'two atoms of silicon']];
 const TOP = Math.log10(0.4), BOTTOM = Math.log10(5e-10);
 
-export type ToolName = 'games' | 'break' | 'code' | 'sound' | 'tour' | 'about';
+export type ToolName = 'games' | 'break' | 'fix' | 'code' | 'sound' | 'tour' | 'about';
 export interface HudHooks { /** go to where the view is this many metres high */ fly(height: number): void; home(): void; tool(name: ToolName, on: boolean): void; pause(): void; step(): void; /** run at full speed whatever the depth */ rush(): void; rewind(on: boolean): void; }
 
 export class Hud {
@@ -67,7 +67,7 @@ export class Hud {
   constructor(parent: HTMLElement, hooks: HudHooks) {
     this.name.style.margin = '0';
     const tools = el('div', 'tools');
-    for (const [id, label, toggle] of [['games', 'Games', true], ['break', 'Break', true], ['code', 'Code', true], ['sound', 'Sound', true], ['tour', 'Tour', true], ['about', 'About', true]] as const) {
+    for (const [id, label, toggle] of [['games', 'Games', true], ['break', 'Break', true], ['fix', 'Fix', true], ['code', 'Code', true], ['sound', 'Sound', true], ['tour', 'Tour', true], ['about', 'About', true]] as const) {
       const b = el('button', `tool-${id}`, label); if (toggle) b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; this.press(id, on); hooks.tool(id, on); });
       this.tools.set(id, b); tools.append(b);

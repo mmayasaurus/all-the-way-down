@@ -20,6 +20,8 @@ export type ToSim =
   | { t: 'whatif'; alone: number; healthy?: boolean }
   /** with two consoles: run on to just before the tick that makes them differ in one of these wires, or with `early`, to just before the news of it sets out */
   | { t: 'until'; nets: number[]; early: boolean }
+  /** with a healthy console: take both back to the moment ours was damaged, and stop them at the first thing it gets wrong */
+  | { t: 'first' }
   | { t: 'sound'; on: boolean }
   /** clip a probe on a wire: its last ticks come with every frame, and the loudspeaker plays it; -1 lets go */
   | { t: 'probe'; net: number }
@@ -56,5 +58,5 @@ export interface SimFrame {
   other?: { odd: Uint8Array; ram: Uint8Array; px: Uint8Array; palette: Uint16Array };
 }
 export type FromSim = SimFrame | { t: 'ready' }
-  /** `until` has got there: after how many ticks, and which wires are about to differ. None if it gave up. */
+  /** `until` or `first` has got there: after how many ticks, and which wires differ, or are about to. None if it gave up. */
   | { t: 'there'; ticks: number; lands: number[] } | { t: 'sound'; samples: Float32Array } | { t: 'error'; message: string };

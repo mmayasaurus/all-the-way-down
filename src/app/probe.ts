@@ -1,4 +1,5 @@
 import type { Finder } from '../data/find.ts';
+import { LAYERS, STACK } from '../data/layout.ts';
 import { type Chip, drivers } from '../sim/chip.ts';
 import { clockTree } from '../sim/gatesim.ts';
 import type { SimFrame, ToSim } from '../sim/messages.ts';
@@ -14,9 +15,11 @@ import type { Hands } from './hands.ts';
  * What the pointer is on. A gate gets its name; a wire lights up from end to end, shows its last ticks
  * as on an oscilloscope and, with the sound on, plays through the loudspeaker.
  */
-export interface ProbeParts { chip: Chip; find: Finder; die: Die; dive: Dive; rig: Rig; atlas: Atlas; hud: Hud; hands: Hands; canvas: HTMLCanvasElement; send(m: ToSim): void; }
+export interface ProbeParts { /** would this wire say something else in a healthy chip, right now? */ wrong(net: number): boolean; chip: Chip; find: Finder; die: Die; dive: Dive; rig: Rig; atlas: Atlas; hud: Hud; hands: Hands; canvas: HTMLCanvasElement; send(m: ToSim): void; }
 
 const TOP_METAL = 19, LOCAL = 9;
+/** Every layer of wire, and how high its top is, in metres above the bottom of the drawing. */
+const METALS = [19, 17, 15, 13, 11, 9].map((l) => { const [bottom, thick] = STACK[LAYERS[l]]; return [l, (bottom + thick) * 1e-6] as const; });
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export class Probe {
@@ -44,19 +47,26 @@ export class Probe {
 
     const [x, y] = at, finger = q.pointerType === 'touch', px = q.clientX + (finger ? -90 : 14), py = q.clientY + (finger ? -110 : 16);
     const show = die.u.uShow.value as number[]; let high = TOP_METAL; while (high > LOCAL && show[high] < 0.4) high--;
-    const net = rig.dist < 2.6e-4 ? find.wireAt(x, y, LOCAL, high) : -1;
+    // A wire that is wrong is worth more than one that happens to run above it.
+    const wrong = rig.dist < 2.6e-4 ? this.wireUnder(q, high, (n) => this.p.wrong(n)) : -1, net = wrong >= 0 ? wrong : rig.dist < 2.6e-4 ? this.wireUnder(q, high) : -1;
     this.light(net); this.clip(net);
     if (net >= 0) { const watching = this.on === net && last.probe === net && !this.clocks.has(net); hud.label(this.wire(net), px, py, watching ? last.trace : undefined, last.phase >= 0); }
     else if (high === TOP_METAL && find.drawing(x, y, 0)) hud.label('<b>A turtle.</b> It is not connected to anything', px, py);
     else hud.label(this.gate(x, y), px, py);
   }
 
+  /** The view leans, and each layer of metal has a height of its own. Look on top of every one of them, from the highest down. */
+  private wireUnder(q: { clientX: number; clientY: number }, high: number, only?: (net: number) => boolean): number {
+    const { atlas, find } = this.p;
+    for (const [layer, z] of METALS) { if (layer > high) continue; const at = atlas.under(...toView(q), z), net = at ? find.wireAt(...at, layer, layer, only) : -1; if (net >= 0) return net; }
+    return -1;
+  }
   private wire(net: number): string {
     const { chip, die } = this.p;
     if (this.clocks.has(net)) return '<i class="hot"></i><b>The clock</b>, up and down 245,760 times a second';
     const d = this.drivers[net], from = d && chip.cells[d[0]], high = die.volts[net] > 127, n = this.feeds[net];
     const source = from ? `from ${withArticle(wordsFor(chip, from).name)} in ${blockOf(chip, from.m)[0]}` : 'from outside the chip';
-    return `<i class="${high ? 'hot' : ''}"></i><b>${high ? 1 : 0}</b> ${source}, to ${n} ${n === 1 ? 'gate' : 'gates'}`;
+    return `<i class="${high ? 'hot' : ''}"></i><b>${high ? 1 : 0}</b>${this.p.wrong(net) ? `, and it should be <b>${high ? 0 : 1}</b>. It comes` : ''} ${source}, to ${n} ${n === 1 ? 'gate' : 'gates'}`;
   }
   private gate(x: number, y: number): string | undefined {
     const { find, rig, chip } = this.p; if (find.memoryAt(x, y) >= 0) return undefined;

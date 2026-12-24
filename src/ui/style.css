@@ -35,7 +35,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .tools button { padding: 9px 11px; border-radius: 999px; transition: background 0.15s, color 0.15s; }
 .tools button:hover { background: color-mix(in oklab, var(--ink) 12%, transparent); }
 .tools button[aria-pressed="true"] { background: var(--sun); color: #23200f; }
-.tools button.tool-break[aria-pressed="true"] { background: var(--coral); color: #2c0d08; }
+.tools button.tool-break[aria-pressed="true"], .tools button.tool-fix[aria-pressed="true"] { background: var(--coral); color: #2c0d08; }
 
 .caption { left: var(--gap); bottom: var(--gap); width: min(27rem, calc(100vw - 2 * var(--gap) - 84px)); text-wrap: pretty; }
 /* Something quiet to read against when the chip is busy: the edges of the picture fall into shade. */
@@ -119,7 +119,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
   .mini.two canvas { width: 88px; height: 88px; } .mini.lone .mine { display: none; } /* the console itself is that one */
   .hint { bottom: calc(224px + env(safe-area-inset-bottom)); }
 }
-@media (max-width: 380px) { .hint { bottom: calc(256px + env(safe-area-inset-bottom)); } }
+@media (max-width: 380px) { .tools button { padding: 11px 8px; } .hint { bottom: calc(256px + env(safe-area-inset-bottom)); } }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 
 /* Panels: moulded plastic, the colour of the console's own shell. */
@@ -136,6 +136,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .breaker { left: var(--gap); bottom: var(--gap); width: min(26rem, calc(100vw - 2 * var(--gap))); }
 .busy .caption { opacity: 0; visibility: hidden; pointer-events: none; }
 .busy .caption button { pointer-events: none; }
+.repair .verdict { margin-top: 9px; padding-left: 11px; border-left: 3px solid var(--coral); } .repair .verdict:empty { display: none; }
 .breaker.browsing { width: min(27.6rem, calc(100vw - 2 * var(--gap))); padding-bottom: 0; }
 .breaker.browsing > :not(.museum) { display: none; }
 .panel .fine { margin-top: 8px; font-size: 13.5px; opacity: 0.8; }
