@@ -8,6 +8,10 @@ import type { Rig } from './rig.ts';
 export const SHRINK = 1e-9;
 /** Beyond these, the view is handed over to the other console. The two look the same at that point. */
 const LOW = 0.47e-9, HIGH = 0.52;
+/** From here down the chip can be made out, and pointing at a part of it means something. */
+const REACH = 0.02;
+/** Below this, a fall that nobody steers starts to drift towards the chip. */
+const BOARD = 0.035;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** Values that change with depth, given as [distance in metres, value] pairs. */
@@ -32,8 +36,14 @@ export class Dive {
   private readonly rig: Rig;
   /** where the zoom is heading; the camera eases after it */
   goal = 0.42;
-  /** something small worth ending up at, near this point */
-  magnet: ((x: number, y: number) => { x: number; y: number } | undefined) | undefined;
+  /** something small worth ending up at, near this point; `any` when nobody is steering, and its choice is as good as ours */
+  magnet: ((x: number, y: number, any: boolean) => { x: number; y: number } | undefined) | undefined;
+  /** Among the gates: where a fall ends up if nobody is steering it. */
+  heart = { x: DIE.x, y: DIE.y };
+  /** the visitor is steering: they have slid the view, or pointed at some other part of the chip */
+  private led = false;
+  /** where they were pointing when the chip came into reach */
+  private aimed: { nx: number; ny: number } | undefined;
   /** the atom at the bottom: metres */
   site = { x: DIE.x, y: DIE.y, z: DIE.z + (SURFACE - 0.0015) * 1e-6 };
   /** called when the view passes from one console to the next: +1 downwards, -1 upwards */
@@ -73,7 +83,14 @@ export class Dive {
     this.goal *= factor;
     const slack = this.goal / this.rig.dist; if (slack < 0.02 || slack > 50) this.goal = this.rig.dist * (slack < 1 ? 0.02 : 50);
     this.anchor = { nx, ny }; this.goto = undefined; this.flight = undefined;
+    if (this.rig.dist > REACH) { this.aimed = { nx, ny }; return; }
+    // Pointing somewhere new means going there. Two fingers seldom come down in the same place twice, so from further away it has to be well off the middle.
+    const moved = this.aimed ? Math.hypot(nx - this.aimed.nx, ny - this.aimed.ny) : 0, near = this.rig.dist < 3e-4;
+    if (moved < 0.16 || (!near && Math.hypot(nx - this.middle.nx, ny - this.middle.ny) < 0.3)) return;
+    const h = this.rig.hit(nx, ny, DIE.z); if (h && Math.abs(h.x - DIE.x) < this.half[0] && Math.abs(h.y - DIE.y) < this.half[1]) this.led = true;
   }
+  /** The visitor has slid the view, and is choosing where to go. */
+  lead(): void { this.led = true; }
   /** Drop whatever was going on: flights, glides and all. */
   rest(): void { this.anchor = this.goto = this.flight = undefined; this.vx = this.vy = 0; this.goal = this.rig.dist; }
   /** Forget the pointer and head for a place instead. */
@@ -82,7 +99,7 @@ export class Dive {
   /**
    * Fly somewhere. Like a real flight, it climbs first if the place is far away, then comes down on it.
    */
-  visit(at: { x: number; y: number }, dist: number): void { this.flight = { at, dist, top: Math.max(dist, Math.hypot(at.x - this.rig.target.x, at.y - this.rig.target.y) * 1.6), down: false }; this.goto = undefined; this.anchor = undefined; this.vx = this.vy = 0; }
+  visit(at: { x: number; y: number }, dist: number): void { this.led = true; this.flight = { at, dist, top: Math.max(dist, Math.hypot(at.x - this.rig.target.x, at.y - this.rig.target.y) * 1.6), down: false }; this.goto = undefined; this.anchor = undefined; this.vx = this.vy = 0; }
   private flight: { at: { x: number; y: number }; dist: number; top: number; down: boolean } | undefined;
   pan(dx: number, dy: number, height: number): void {
     this.goto = undefined; this.flight = undefined;
@@ -114,7 +131,10 @@ export class Dive {
       const f = next / old, a = this.anchor ?? this.middle, h = this.under(a.nx, a.ny);
       if (this.flight) { h.x = rig.target.x; h.y = rig.target.y; }
       let centre = 0, pick: { x: number; y: number } | undefined;                                    // how much to bring the magnet's pick to the middle of the view
-      if (f < 1 && next < 1.6e-4 && !this.flight) { const m = this.magnet?.(h.x, h.y), k = 1 - along(next, [[3e-6, 0], [3e-5, 0.72], [1.6e-4, 1]]); if (m) { pick = m; h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; centre = k; } }
+      // The chip is a speck on the board, and most of its rim is empty. Somebody who only scrolls should still land among the gates.
+      if (next > BOARD && !this.flight) this.led = false;
+      if (f < 1 && next < BOARD && next > 3e-9 && !this.led && !this.flight) { const k = 1 - along(next, [[0.006, 0], [BOARD, 1]]); h.x += (this.heart.x - h.x) * k; h.y += (this.heart.y - h.y) * k; centre = k; }
+      if (f < 1 && next < 1.6e-4 && !this.flight) { const m = this.magnet?.(h.x, h.y, !this.led), k = 1 - along(next, [[3e-6, 0], [3e-5, 0.72], [1.6e-4, 1]]); if (m) { pick = m; h.x += (m.x - h.x) * k; h.y += (m.y - h.y) * k; centre = Math.max(centre, k); } }
       if (f < 1) { const g = Math.min(1, (1 - f) * (1 + 2.6 * centre)); rig.target.x += (h.x - rig.target.x) * g; rig.target.y += (h.y - rig.target.y) * g; rig.target.z += (h.z - rig.target.z) * (1 - f);
         // If that is somewhere off to the side, slide over, so that it is in the picture by the time we get down there.
         if (pick) { const t = rig.target, gap = Math.hypot(pick.x - t.x, pick.y - t.y), far = gap - next * 0.24; if (far > 0) { const s = (far / gap) * (1 - Math.exp(-dt * 7)); t.x += (pick.x - t.x) * s; t.y += (pick.y - t.y) * s; } }

@@ -26,6 +26,8 @@ export class PlaceNames {
     layout.head.blocks.forEach((b, i) => { const k = chip.cells[b.cell].n.slice(-1); void i; add(`memory, ${Number(k) * 2} to ${Number(k) * 2 + 2} KB`, b.x / 5 + b.w / 10, b.y / 5 + b.h / 10, 4.2e-3, 5e-4, 'big'); });
     for (const p of pads(layout)) { const name = p.cell < 0 ? 'power' : (() => { const k = chip.cells[p.cell].n.slice(3); return PINS[k] ?? PINS[k.replace(/\d+$/, '')] ?? k; })(); add(name, p.x, p.y, 1.3e-3, 1.2e-4, 'pad'); }
   }
+  /** Where the part with this name is, in layout units. */
+  where(name: string): { x: number; y: number } | undefined { return this.names.find((n) => n.el.textContent === name); }
   private kept: [number, number, number, number][] = []; private keptAt = 0;
   /** Nor do they cover the words and buttons. */
   private keepOut(): [number, number, number, number][] {

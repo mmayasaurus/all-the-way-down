@@ -65,11 +65,12 @@ export function describe(v: View): Words {
     if (w < 1.3e-6) return { title: 'A switch, seen end on', body: `The slab on top is the gate, and the pillar of silicon under it is the path it opens and shuts.${which}` };
     return { title: 'One bit, held in a loop', body: `Two gates, each telling the other what to say. Whatever they agree on, they keep on agreeing until someone pushes hard enough.${which}` };
   }
-  const c = v.inst >= 0 ? v.find.chipCell(v.inst) : undefined, block = c ? blockOf(chip, c.m) : undefined;
+  const c = v.inst >= 0 ? v.find.chipCell(v.inst) : undefined, block = c ? blockOf(chip, c.m) : undefined, rim = x < 42000 || y < 42000 || x > W - 42000 || y > H - 42000;
   if (w > 3e-5) {
-    if (x < 42000 || y < 42000 || x > W - 42000 || y > H - 42000) return { title: 'A landing pad', body: 'The big square is where a gold wire is welded on. Everything around it is protection, so that a spark from your finger does not reach the tiny parts inside.' };
+    if (rim) return { title: 'A landing pad', body: 'The big square is where a gold wire is welded on. Everything around it is protection, so that a spark from your finger does not reach the tiny parts inside.' };
     return { title: 'Five storeys of wire', body: `Bright wires say 1, dark wires say 0, and the ones that flicker are changing as you watch. The gates below belong to ${near2(v)}.` };
   }
+  if (w > ATOMS && (!c || !block) && rim) return { title: 'Out on the rim', body: 'There are no gates here, only thick metal and protection. Back up a little and head for the middle, where it glitters.' };
   if (w > ATOMS && (!c || !block)) return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };
   const cw = c ? wordsFor(chip, c) : undefined;
   if (w > 1.5e-6 && cw && block && c) {

@@ -15,10 +15,11 @@ well break.
 
 ## Things to try
 
-- **Play.** Arrow keys, `Z` and `X`, a gamepad, or the buttons on the console itself. There are eight
-  cartridges and they play themselves until you take over.
-- **Fall in.** Scroll, pinch or press `+`, and slide around by dragging or with `W A S D`. Time slows as you go down, until you can watch one tick of the
-  clock ripple through the gates.
+- **Play.** Arrow keys with `A` and `B`, a gamepad, or the buttons on the console itself. There are eight
+  cartridges and they play themselves until you take over. Once you have fallen in, use `Z` and `X` instead of
+  `A` and `B`.
+- **Fall in.** Scroll, pinch or press `+`, and slide around by dragging or with `W A S D`. Time slows as you go
+  down, until you can watch one tick of the clock ripple through the gates.
 - **Break it.** Pick *Break* and tap a transistor, or let the page choose. From then on a healthy console runs
   next to yours, and the page can light up every wire and every bit that is not as it should be. Hold `R` to
   rewind time.

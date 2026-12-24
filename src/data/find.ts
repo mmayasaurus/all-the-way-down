@@ -87,6 +87,15 @@ export class Finder {
     const a = out(0, 0), c = out(624, 395);
     return { x: spot[0], y: spot[1], box: [Math.min(a[0], c[0]), Math.min(a[1], c[1]), Math.max(a[0], c[0]), Math.max(a[1], c[1])], bit: bits[best] };
   }
+  /** The nearest point inside a memory block, up to `r` away. */
+  memoryNear(x: number, y: number, r: number): { x: number; y: number } | undefined {
+    let best: { x: number; y: number } | undefined, bd = r;
+    for (const b of this.layout.head.blocks) {
+      const c = turn(b.rot, b.w / 5, b.h / 5), x0 = b.x / 5 + Math.min(0, c[0]), y0 = b.y / 5 + Math.min(0, c[1]), p = { x: Math.min(x0 + Math.abs(c[0]), Math.max(x0, x)), y: Math.min(y0 + Math.abs(c[1]), Math.max(y0, y)) }, d = Math.hypot(p.x - x, p.y - y);
+      if (d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
   /** Is this point in one of the memory blocks? */
   memoryAt(x: number, y: number): number {
     return this.layout.head.blocks.findIndex((b) => { const c = turn(b.rot, b.w / 5, b.h / 5), x0 = b.x / 5 + Math.min(0, c[0]), y0 = b.y / 5 + Math.min(0, c[1]); return x >= x0 && x <= x0 + Math.abs(c[0]) && y >= y0 && y <= y0 + Math.abs(c[1]); });

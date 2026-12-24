@@ -82,6 +82,12 @@ await press('Break'); await page.getByRole('button', { name: 'Mend everything' }
 await press('Tour'); await page.getByRole('button', { name: /Where does a dot/ }).click(); await page.waitForTimeout(3000); const dot = await caption(); await press('Tour'); await page.waitForTimeout(700); ok('the dot tour asks about a dot', dot.startsWith('Why is this dot'), dot);
 await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500);
 
+// Fall without steering, from a corner of the window: the way down should lead to a transistor that is on. Then point at a memory on the way.
+const fall = async (to: number) => { for (let i = 0; i < 90 && await page.evaluate(() => (window as never as { dive: { goal: number } }).dive.goal) > to; i++) { await page.mouse.wheel(0, -100); await page.waitForTimeout(50); } await page.waitForTimeout(1500); };
+await page.mouse.move(60, 200); await fall(6e-7); const landed = await page.evaluate(() => document.querySelector('.caption')!.textContent!); ok('a fall that nobody steers ends at a live transistor', landed.startsWith('A switch with no moving parts') && landed.includes('Right now it is on'), landed.slice(0, 60));
+await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500); await page.mouse.move(640, 400); await fall(2.2e-3); await page.mouse.move(900, 190); await fall(1.6e-5); const chosen = await caption(); ok('pointing at a memory goes there', chosen === 'One bit, held in a loop', chosen);
+await page.evaluate(() => (document.querySelector('.gauge .mark') as HTMLElement).click()); await page.waitForTimeout(2500);
+
 // Changing your mind in the middle of a flight.
 interface G { atlas: { place(x: number, y: number): { x: number; y: number }; here: number[] }; dive: { visit(p: unknown, d: number): void }; rig: { dist: number; target: { x: number; y: number } } }
 await page.evaluate(() => { const g = window as never as G; g.dive.visit(g.atlas.place(300000, 200000), 2e-6); }); await page.waitForTimeout(1200); await page.evaluate(() => { location.hash = ''; (document.querySelector('.gauge .mark') as HTMLElement).click(); }); await page.waitForTimeout(4000);

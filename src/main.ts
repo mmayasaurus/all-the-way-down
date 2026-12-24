@@ -6,7 +6,7 @@ import { Links, parse } from './app/links.ts';
 import { Probe } from './app/probe.ts';
 import { Program } from './app/program.ts';
 import { Sharpness } from './app/sharpness.ts';
-import { Finder } from './data/find.ts';
+import { type FetSpot, Finder } from './data/find.ts';
 import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
 import { MemoryMap } from './data/memory.ts';
 import { pads as landings } from './data/pads.ts';
@@ -204,13 +204,22 @@ async function start() {
   /** Among the pads? There is plenty to see there without going looking for a gate. */
   const ring = (u: number, v: number) => Math.min(u, v, layout.w - u, layout.h - v) < 42000;
   // Zooming in, drift towards something worth seeing: a gate, a memory cell, and at last one transistor.
-  dive.magnet = (x, y) => {
+  const conducts = (f: FetSpot) => (f.g < die.volts.length ? die.volts[f.g] > 127 : f.g === 1) !== f.p;
+  let live: FetSpot | undefined;
+  dive.magnet = (x, y, any) => {
     if (rig.dist < 2e-8) return dive.site;
+    if (!any || rig.dist > 4e-5) live = undefined; else if (live) return atlas.place((live.x0 + live.x1) / 2, (live.y0 + live.y1) / 2);
     const [u, v] = atlas.spot({ x, y }), bit = find.memoryAt(u, v) >= 0 ? find.bitNear(u, v) : undefined; if (bit) return atlas.place(bit.x, bit.y);
     const f = find.fetNear(u, v, 500) ?? find.gateNear(u, v, 2600) ?? find.gateNear(u, v, 9000) ?? (ring(u, v) ? undefined : find.gateNear(u, v, 60000));
-    return f && atlas.place((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2);
+    // When any transistor will do, take one that is conducting: every gate has some. The widest makes the best picture.
+    if (f && any && rig.dist < 2.5e-5) { const wide = (k: FetSpot) => (k.x1 - k.x0) * (k.y1 - k.y0); live = conducts(f) ? f : find.fets(f.inst).filter((k) => k.sideways && conducts(k)).sort((a, b) => wide(b) - wide(a))[0] ?? f; }
+    if (f) return atlas.place((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2);
+    const m = ring(u, v) ? undefined : find.memoryNear(u, v, 60000), cell = m && find.bitNear(m.x, m.y); return cell && atlas.place(cell.x, cell.y);
   };
   { const f = find.fetNear(layout.w * 0.47, layout.h * 0.5, 900)!; deep.slicing((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); dive.site = deep.siteNear(deep.anchor.x); }
+  // A fall that nobody steers leads to a transistor behind the colours of the screen, and in the consoles further in, to other parts.
+  const hearts = [tour.target(), ...['program counter', 'multiplier', 'sound', 'registers', 'adder'].map((n) => names.where(n))].flatMap((t) => (t ? [atlas.place(t.x, t.y)] : []));
+  if (hearts.length) dive.heart = hearts[0];
 
   // --- the size of the picture ---
   const sharpness = new Sharpness(stage.soft);
@@ -257,11 +266,11 @@ async function start() {
   /** The transistor in the middle of the view, and whether it is conducting. */
   function gateHere(): { p: boolean; on: boolean; cut: boolean } | undefined {
     const f = rig.dist < 3.2e-6 ? find.fetNear(...atlas.here, 40) : undefined; if (!f) return undefined;
-    const v = f.g < die.volts.length ? die.volts[f.g] > 127 : f.g === 1, cut = !!inner.broken.get(f.inst)?.get(f.fet); return { p: f.p, on: !cut && v !== f.p, cut };
+    const cut = !!inner.broken.get(f.inst)?.get(f.fet); return { p: f.p, on: !cut && conducts(f), cut };
   }
 
   /** How many atoms we have fallen through. */
-  let level = 0; dive.looped = (way) => { level += way; };
+  let level = 0; dive.looped = (way) => { level += way; if (hearts.length) dive.heart = hearts[Math.abs(level) % hearts.length]; };
 
   // --- time ---
   const clocks = clockTree(chip); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clocks.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }

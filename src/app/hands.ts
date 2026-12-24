@@ -67,7 +67,7 @@ export class Hands {
   /** Slide the view while W, A, S or D is held. */
   walk(dt: number): void {
     let x = 0, y = 0; for (const [dx, dy] of this.walking.values()) { x += dx; y += dy; }
-    if ((x || y) && this.rig.dist <= TOY) this.dive.pan(x * innerHeight * dt, y * innerHeight * dt, innerHeight);
+    if ((x || y) && this.rig.dist <= TOY) { this.dive.lead(); this.dive.pan(x * innerHeight * dt, y * innerHeight * dt, innerHeight); }
   }
   /** The console's buttons that are held down, one bit each. */
   get bits(): number { let b = this.keys | this.gamepad(); for (const v of this.pads.values()) b |= v; return b; }
@@ -100,7 +100,7 @@ export class Hands {
     const dx = e.clientX - was.clientX, dy = e.clientY - was.clientY; this.travelled += Math.abs(dx) + Math.abs(dy);
     if (touches.size === 1) {
       if (e.buttons & 2 || e.shiftKey || rig.dist > TOY) { dive.turnBy -= dx * 0.006; dive.leanBy += dy * 0.004; }
-      else { dive.pan(dx, dy, innerHeight); this.vx = this.vx * 0.5 + dx * 0.5; this.vy = this.vy * 0.5 + dy * 0.5; }
+      else { dive.pan(dx, dy, innerHeight); if (this.travelled > 12) dive.lead(); this.vx = this.vx * 0.5 + dx * 0.5; this.vy = this.vy * 0.5 + dy * 0.5; }
     } else if (touches.size === 2) {
       const o = [...touches.values()].find((p) => p.pointerId !== e.pointerId)!;
       const apart = (p: PointerEvent) => Math.hypot(p.clientX - o.clientX, p.clientY - o.clientY), angle = (p: PointerEvent) => Math.atan2(p.clientY - o.clientY, p.clientX - o.clientX);
