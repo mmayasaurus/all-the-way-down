@@ -26,6 +26,8 @@ export function countTransistors(layout: Layout): number {
   for (let i = 0; i < st.length; i++) transistors += layout.head.sram[st[i]].fets[1] * layout.head.blocks.length;
   return transistors;
 }
+/** Seen from any further away than this, silicon is still a smooth blue. Height of the view in metres. */
+const ATOMS = 3.4e-8;
 const near = (t: { x: number; y: number }, x: number, y: number, r: number) => Math.hypot(t.x / MM - x, t.y / MM - y) < r;
 
 export function describe(v: View): Words {
@@ -54,7 +56,7 @@ export function describe(v: View): Words {
   if (w > 7e-4) return { title: 'The whole computer', body: `Everything the console does happens on this square, about 2 mm wide. The four big blocks are its memory, all 8 kilobytes of it. The glittering part between them is where it thinks.` };
   if (w > 4e-5 && v.find.drawing(x, y, 1200)) return { title: 'It’s turtles all the way down', body: 'Chip designers like to hide drawings in the metal. These would be on the real chip too: nine turtles, each smaller than the last, connected to nothing at all.' };
   const mem = v.find.memoryAt(x, y);
-  if (mem >= 0 && w > 9e-8) {
+  if (mem >= 0 && w > ATOMS) {
     if (w > 5e-5) return { title: 'Memory', body: 'Two kilobytes in this block: 16,384 cells in rows and columns, each holding one bit. The game, its score and its variables all live here.' };
     const which = v.bit ? ` This one says ${v.bit.value}. It is part of ${v.bit.what}.` : '';
     if (w < 1.3e-6) return { title: 'A switch, seen end on', body: `The slab on top is the gate, and the pillar of silicon under it is the path it opens and shuts.${which}` };
@@ -65,14 +67,14 @@ export function describe(v: View): Words {
     if (x < 42000 || y < 42000 || x > W - 42000 || y > H - 42000) return { title: 'A landing pad', body: 'The big square is where a gold wire is welded on. Everything around it is protection, so that a spark from your finger does not reach the tiny parts inside.' };
     return { title: 'Five storeys of wire', body: `Bright wires say 1, dark wires say 0, and the ones that flicker are changing as you watch. The gates below belong to ${near2(v)}.` };
   }
-  if (w > 9e-8 && (!c || !block)) return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };
+  if (w > ATOMS && (!c || !block)) return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };
   const cw = c ? wordsFor(chip, c) : undefined;
   if (w > 1.5e-6 && cw && block && c) {
     const type = chip.types[c.t], seen = new Set(['VPWR', 'VGND', 'VPB', 'VNB']);
     const pins = type.pins.length > 7 ? [] : type.pins.map(([name, d], i) => ({ name, on: (c.p![i] >= 0 ? v.volts[c.p![i]] : 0) > 127, out: d === 'o' })).filter((p) => !seen.has(p.name)).sort((a, b) => Number(a.out) - Number(b.out));
     return { title: cw.name, body: `${cw.rule} This one belongs to ${block[0]}, ${block[1]}.`, pins };
   }
-  if (w > 9e-8) {
+  if (w > ATOMS) {
     const g = v.gate, who = g?.p ? 'gaps where electrons are missing' : 'electrons';
     if (g?.cut) return { title: 'You cut this one', body: 'Whatever its gate says, nothing will ever cross here again. Tap it with the Break tool to join it up.' };
     return { title: 'A switch with no moving parts', body: `The bar across the middle is the gate. ${g?.p ? 'When it is at 0,' : 'When it is at 1,'} a bridge of ${who} forms underneath and current can cross.${g ? ` Right now it is ${g.on ? 'on' : 'off'}.` : ''} Everything above you is made of this.` };

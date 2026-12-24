@@ -137,7 +137,7 @@ const quad = (() => { const g = new THREE.InstancedBufferGeometry(); g.setAttrib
 const hash = (a: number, b: number, c: number, d = 0) => { let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647) ^ Math.imul(d | 0, 1274126177); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 
 /** Silicon seen along [110]: the repeating box is 0.384 x 0.384 x 0.543 nm and holds four atoms. */
-const AX = 0.384, AY = 0.384, AZ = 0.5431, MAX_ATOMS = 70000, MAX_BONDS = 24000, MAX_SPARKS = 900;
+const AX = 0.384, AY = 0.384, AZ = 0.5431, MAX_ATOMS = 120000, MAX_BONDS = 24000, MAX_SPARKS = 900;
 const CELL = [[0, 0, 0], [0.5, 0.5, 0.5], [0.5, 0, 0.25], [0, 0.5, 0.75]];
 /** The marked atom sits this far under the gate's glass. */
 export const DEPTH = 1.5, GAP = 9.6;
@@ -252,7 +252,7 @@ export class Deep {
     // The slice sweeps back from the viewer's edge of the picture as you come closer.
     u.uCut.value = d < 4.2e-6 && this.cutAt >= 0 ? this.cutY - (sweep * 5 * d) / (UNIT_NM * NM) : -1e9;
     if (!this.group.visible || this.cutAt < 0) return;
-    const atomic = along(d, [[4.5e-8, 1], [9e-8, 0]]), leaving = along(d, [[0.62e-9, 0], [1.5e-9, 1]]);
+    const atomic = along(d, [[3.4e-8, 1], [6e-8, 0]]), leaving = along(d, [[0.62e-9, 0], [1.5e-9, 1]]);
     if (atomic > 0) u.uCut.value += 1.4 / UNIT_NM;             // room for the atoms in front of the drawn shapes
     this.time += dt;
     rig.place(this.group, this.anchor.x, this.anchor.y, this.anchor.z, NM);
@@ -264,7 +264,7 @@ export class Deep {
     // The shader wants positions in nanometres, so undo the stretch there.
     uf.uPx.value = px; uf.uTime.value = this.time; uf.uAtoms.value = atomic; uf.uShow.value = Math.min(1, open * 1.6);
     this.face.material.uniforms.uMid.value.set(tx, (top + bottom) / 2, w, top - bottom);
-    this.lid.visible = open > 0.02 && d > 2.5e-8; this.lid.scale.set(w, dn * 9, 1); this.lid.position.set(tx, dn * 4.5, -3); this.lid.material.opacity = open;
+    this.lid.visible = open > 0.02 && d > 2.5e-8; this.lid.scale.set(w, dn * 9, 1); this.lid.position.set(tx, dn * 4.5 + Math.max(0, this.face.position.y), -3); this.lid.material.opacity = open;
     // atoms
     const lattice = atomic * leaving; this.atoms.visible = lattice > 0.01; this.bonds.visible = this.atoms.visible && d < 2.6e-8;
     if (this.atoms.visible) {

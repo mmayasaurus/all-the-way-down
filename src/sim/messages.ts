@@ -18,7 +18,9 @@ export type ToSim =
   | { t: 'rewind'; on: boolean }
   | { t: 'sound'; on: boolean }
   /** clip a probe on a wire: its last ticks come with every frame, and the loudspeaker plays it; -1 lets go */
-  | { t: 'probe'; net: number };
+  | { t: 'probe'; net: number }
+  /** for filming: stop the clock on the wall and work out one frame of exactly this many seconds */
+  | { t: 'advance'; dt: number };
 
 export interface SimFrame {
   t: 'frame';

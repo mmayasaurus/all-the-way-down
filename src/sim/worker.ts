@@ -19,7 +19,7 @@ const send = (m: FromSim, move: Transferable[] = []) => (self as unknown as Work
 let changes: Change[] = [], next = 0, phase = 1, watch: number[] = [], shown: Uint8Array, flash: Float32Array, skipped = 0, single = 0, hits: number[] = [];
 
 // --- sound: two one-bit voices, averaged down to something a loudspeaker understands ---
-let sound = false, heard = 0, voices = 0, voiceN = 0, out = new Float32Array(4096), outN = 0, lastSample = 0;
+let timer: ReturnType<typeof setInterval> | undefined, sound = false, heard = 0, voices = 0, voiceN = 0, out = new Float32Array(4096), outN = 0, lastSample = 0;
 
 // --- the probe ---
 const TRACE = 8192, LOOK = 64, trace = new Uint8Array(TRACE); let probe = -1, traceN = 0, tracedTo = 0, caught: Uint8Array = new Uint8Array(0), faults: Fault[] = [], rest = 0, loud = 0;
@@ -74,6 +74,8 @@ function recall(dt: number) {
   const m = past.length > 1 ? past.pop()! : past[0]; if (m) { revive(m); phase = 1; }
 }
 
+/** How long a frame's worth of ticks may take, in milliseconds, before we settle for fewer. */
+let patience = 24;
 /** Many ticks per frame: report averages. */
 function fast(n: number) {
   const N = sim.nets.length, samples = Math.min(SAMPLES, Math.max(1, n));
@@ -86,7 +88,7 @@ function fast(n: number) {
     while (done < upto) {
       if (upto - done === 1) { sim.settle(); before.set(sim.nets); tick(); done++; break; }
       tick(); done++;
-      if ((done & 1023) === 0 && performance.now() - t0 > 24) { n = done; owed = 0; s = samples; break; }
+      if ((done & 1023) === 0 && performance.now() - t0 > patience) { n = done; owed = 0; s = samples; break; }
     }
     sim.settle();
     const nets = sim.nets;
@@ -143,8 +145,8 @@ function slow(dt: number) {
   return { level, busy, done: moved ? 1 : 0 };
 }
 
-function frame() {
-  const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
+function frame(filming?: number) {
+  const now = performance.now(), dt = filming ?? Math.min(0.05, (now - last) / 1000); last = now; patience = filming ? Infinity : 24;
   for (let i = 0; i < 8; i++) sim.nets[sim.keyNets[i]] = (keys >> i) & 1;
   let r: { level: Uint8Array; busy: Uint8Array; done: number };
   if (rewinding) { recall(dt); r = fast(0); }
@@ -168,8 +170,9 @@ async function handle(m: ToSim) {
       const N = sim.nets.length; sum = new Uint16Array(N); flips = new Uint16Array(N); before = new Uint8Array(N); shown = new Uint8Array(N); flash = new Float32Array(N);
       readyNet = m.chip.nets.findIndex((x) => x === 'ready' || x === 'u_loader.ready');
       pcNets = Array.from({ length: 13 }, (_, i) => m.chip.nets.indexOf(`u_core.pc[${i}]`));
-      boot(m.program); last = performance.now(); setInterval(frame, 1000 / 60); send({ t: 'ready' }); break;
+      boot(m.program); last = performance.now(); timer = setInterval(() => frame(), 1000 / 60); send({ t: 'ready' }); break;
     }
+    case 'advance': clearInterval(timer); frame(m.dt); break;
     case 'cart': boot(m.program); break;
     case 'pace': hz = m.hz; watch = m.watch; break;
     case 'step': single = 2; break;

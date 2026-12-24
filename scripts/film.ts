@@ -1,0 +1,69 @@
+// node scripts/film.ts loop|tour out.mp4 [WxH] [first second] [last second] : film the page one frame at a time.
+// The page's clock is replaced, and the simulator is told to work out exactly one frame, so nothing is ever dropped.
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const [, , scene = 'loop', out = 'tmp/loop.mp4', size = '1080x1350', from = '0', to = '1e9'] = process.argv, [w, h] = size.split('x').map(Number);
+const FPS = 60, STEP = 16, BLEND = 14;       // the fake clock hands out frames every 16 ms
+
+/** Depths worth lingering at: [distance in metres, decades per second]. */
+const SPEED: [number, number][] = [[0.46e-9, 0.14], [0.8e-9, 0.32], [2.4e-9, 0.24], [6e-9, 0.6], [2.5e-8, 0.36], [1.1e-7, 1.0], [5e-7, 0.3], [1.1e-6, 0.2], [3e-6, 0.55], [1.1e-5, 0.32], [4e-5, 0.62], [2.6e-4, 0.5], [2.4e-3, 0.28], [8e-3, 0.5], [0.05, 0.62], [0.2, 0.42], [0.46, 0.14]];
+const LINES: [number, number, string][] = [[0.46, 0.13, 'A game console.'], [0.075, 0.017, 'Its circuit board.'], [7e-3, 1.1e-3, 'Its only chip.'], [5e-4, 6e-5, 'Real wires, live.'], [2.6e-5, 5e-6, 'Logic gates.'], [2e-6, 3e-7, 'One transistor.'], [5e-8, 9e-9, 'Atoms.'], [3.6e-9, 1.3e-9, '…wait.']];
+
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist',
+  '--run-all-compositor-stages-before-draw', '--disable-checker-imaging', '--disable-threaded-animation'] });      // finish painting before each picture
+const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
+page.on('pageerror', (e) => process.stderr.write(`PAGE ERROR ${e.message}\n`));
+await page.clock.install();
+await page.goto(process.env.URL ?? 'http://localhost:5199/'); await page.waitForFunction(() => (window as never as { sim?: () => unknown }).sim?.(), undefined, { timeout: 60000 });
+await page.waitForTimeout(2500);
+await page.clock.pauseAt(Date.now() + 1500);
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+await page.evaluate(({ scene, SPEED, LINES }) => {
+  const g = window as any, { rig, dive, atlas, tour, hud, stage } = g;
+  hud.hint(); dispatchEvent(new KeyboardEvent('keydown', { key: 'F13' }));       // no idle swaying
+  const css = document.createElement('style'); document.head.append(css);
+  const zoom = innerWidth / (innerWidth < innerHeight ? 560 : 1180);
+  css.textContent = `.tools, .mini, .hint, .tag, .names, .name { display: none !important } .hud, .film { zoom: ${zoom} } .gauge .like { display: none } .gauge .turtle { will-change: auto !important; filter: none !important }
+    .film { position: fixed; left: 26px; right: 26px; bottom: 34px; font-size: 40px; font-weight: 830; line-height: 1.05; letter-spacing: -0.02em; font-variation-settings: "CASL" 1, "CRSV" 1, "slnt" -6; color: var(--ink); text-shadow: 0 1px 18px rgb(0 0 0 / calc(0.55 * (1 - var(--ink-day-share)))); }
+    ${scene === 'loop' ? '.caption, .shade { display: none !important }' : '.caption .pace button { display: none } .caption { width: 30rem }'}`;
+  const line = document.createElement('div'); line.className = 'film'; document.body.append(line);
+  const yieldTo = () => new Promise<void>((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+  /** One frame of the chip, and everything the style sheet is animating. */
+  g.advance = async (dt: number) => {
+    const was = g.sim(); g.send({ t: 'advance', dt }); while (g.sim() === was) await yieldTo();
+    for (const a of document.getAnimations()) { if (a.playState === 'running') a.pause(); a.currentTime = Number(a.currentTime ?? 0) + dt * 1000; if (Number(a.currentTime) >= Number(a.effect?.getComputedTiming().endTime ?? 0)) a.finish(); }
+  };
+  if (scene !== 'loop') return;
+  // Fall in a dead straight line towards one atom under one transistor.
+  g.toy.paint = () => {}; const T = tour.target(), f = atlas.place(T.x, T.y), P = { ...f, z: dive.site.z }, L0 = Math.log10(0.46), N = 9, table: number[] = [0]; let s = 0;
+  const speed = (l: number) => { for (let i = 1; i < SPEED.length; i++) { const a = Math.log10(SPEED[i - 1][0]), b = Math.log10(SPEED[i][0]); if (l <= b) { const t = Math.max(0, (l - a) / (b - a)), k = t * t * (3 - 2 * t); return SPEED[i - 1][1] + (SPEED[i][1] - SPEED[i - 1][1]) * k; } } return SPEED[SPEED.length - 1][1]; };
+  while (s < N + 1.2) { s += speed(((L0 - s + N * 10 - Math.log10(0.46e-9)) % N) + Math.log10(0.46e-9)) / 1000; table.push(s); }
+  g.length = table.findIndex((v) => v >= N) / 1000; let t = 0;
+  dive.pilot = () => {
+    const d = 0.46 * 10 ** -table[Math.min(table.length - 1, Math.round(t * 1000))], k = Math.max(0, d - 6e-6) / 0.46;      // straight above it well before the slice is cut
+    rig.target.x = P.x * (1 - k); rig.target.y = P.y * (1 - k); rig.target.z = P.z * (1 - k); rig.dist = d; dive.goal = d; dive.turnBy = 0.5 * Math.sin(Math.PI * Math.min(1, Math.max(0, (Math.log10(d) + 5.7) / 4.4))) ** 2;
+    const say = LINES.find(([a, b]) => d <= a * 1.02 && d >= b) ?? (d < 0.48e-9 ? LINES[0] : undefined); if (say) { const e = Math.min(1, say === LINES[0] ? 1 : Math.log10(say[0] / d) * 9, Math.log10(d / say[1]) * 9 * (d < 0.48e-9 ? 1e9 : 1)); line.textContent = say[2]; line.style.opacity = String(Math.max(0, e)); } else line.style.opacity = '0';
+    return true;
+  };
+  g.at = (v: number) => { t = v; };
+  stage.resize(innerWidth, innerHeight, 2, rig.camera);
+}, { scene, SPEED, LINES });
+
+if (scene === 'tour') await page.evaluate(() => { (window as any).hud.click('tour'); });
+const total = scene === 'loop' ? Math.round(await page.evaluate(() => (window as any).length) * FPS) : Infinity, first = Math.round(Number(from) * FPS), end = Math.min(total, Math.round(Number(to) * FPS));
+process.stdout.write(`${scene}: ${total} frames\n`);
+const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=${w}:${h}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+const t0 = Date.now(); let n = 0, started = false, ended = 0;
+for (let i = scene === 'loop' ? Math.max(0, first - 40) : 0; i < end + (scene === 'loop' && end === total ? BLEND : 0); i++) {
+  if (scene === 'loop') await page.evaluate((t) => (window as any).at(t), i / FPS);
+  await page.evaluate((dt) => (window as any).advance(dt), STEP / 1000); await page.clock.runFor(STEP);
+  if (scene === 'tour') { const on = await page.evaluate(() => (window as any).tour.on); if (on) started = true; else if (started && ++ended > 150) break; if (!started) { if (i % 10 === 0) await page.clock.runFor(130 - STEP); continue; } }
+  if (i < first) continue;
+  await new Promise((r) => setTimeout(r, 45));         // or the lettering may be caught half painted
+  const jpg = await page.screenshot({ type: 'jpeg', quality: 96 }); if (!ff.stdin.write(jpg)) await new Promise((r) => ff.stdin.once('drain', r)); n++;
+  if (n % 200 === 0) process.stdout.write(`${n} frames, ${((Date.now() - t0) / n).toFixed(0)} ms each\n`);
+}
+ff.stdin.end(); await new Promise((r) => ff.on('close', r)); await browser.close();
+process.stdout.write(`${out}: ${n} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s\n`);

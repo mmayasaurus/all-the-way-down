@@ -41,6 +41,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 /* Something quiet to read against when the chip is busy: the edges of the picture fall into shade. */
 .shade { inset: 0; opacity: calc(1 - var(--ink-day-share)); background:
   linear-gradient(to top, #05080dee, #05080db0 130px, transparent 300px),
+  radial-gradient(ellipse 640px 440px at 0% 100%, #05080dd0, #05080d99 45%, transparent),
   linear-gradient(to bottom, #05080dbb, transparent 110px),
   linear-gradient(to left, #05080dc4, #05080d70 110px, transparent 210px); }
 .caption .words { transition: opacity 0.22s; }
