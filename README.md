@@ -92,7 +92,8 @@ npm test
 ```
 
 With that running, `node scripts/check.ts` opens a browser and uses the page the way a visitor would, and
-`node scripts/mischief.ts` does so in the most awkward order.
+`node scripts/mischief.ts` does so in the most awkward order. `node scripts/shop.ts` takes forty minutes and mends
+all 158 broken consoles, by tapping gates and following the hints.
 
 It was built with Node 22 and 24. The chip files are in the repository, so you do not need any chip tools.
 To build the chip again you need Docker and patience: see [docs/CHIP.md](docs/CHIP.md).
