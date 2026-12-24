@@ -8,9 +8,10 @@ A see-through game console you can zoom into without ever stopping. Past the scr
 board. On the board is a chip. In the chip are wires, then gates, then transistors, then atoms. One of
 the atoms is not silicon.
 
-The chip is a finished design for a real 130-nanometre process: a small RISC-V computer with
-763,000 transistors, most of them in its memory. The game on the screen runs on its gates, all of them, right there in the page.
-The wires that light up are the wires that are at 1. Cut a transistor and the game breaks.
+The chip is a complete layout for a real 130-nanometre process: a small RISC-V computer with 765,000
+transistors, most of them in its memory. The game on the screen runs on its gates, all of them, right
+there in the page. The wires that light up are the wires that are at 1. Cut a transistor and the game may
+well break.
 
 ## Things to try
 
@@ -19,8 +20,12 @@ The wires that light up are the wires that are at 1. Cut a transistor and the ga
 - **Fall in.** Scroll, pinch or press `+`, and slide around by dragging or with `W A S D`. Time slows as you go down, until you can watch one tick of the
   clock ripple through the gates.
 - **Break it.** Pick *Break* and tap a transistor, or let the page choose. Hold `R` to rewind time.
+- **Ask what happens when you press a button.** It is under *Tour*. Two identical consoles run side by
+  side, somebody presses A on one of them, and only the wires that differ are lit: first one, then six,
+  then, a few thousand ticks later, everything.
 - **Point at a wire.** It lights up from end to end and shows its last 64 ticks. Turn on *Sound* and
-  you can hear it.
+  you can hear it. Go deep enough with the sound on and each tick of the clock is a shower of rain: every
+  drop is one wire changing.
 - **Rewrite the game.** *Code* opens the source of whatever is running. Change a line and the chip runs
   it a moment later. Click a variable to fly to the memory cells that hold it.
 - **Send somebody a place.** The address bar remembers where you are and what you broke.
@@ -54,9 +59,12 @@ That is the claim worth doubting, so there are tests for it.
   the fast one says it should be.
 - It does not matter what the flip-flops and memory hold when the power comes on.
 
+- The compiled gates agree with a second, deliberately plodding simulator on every wire, with the chip whole
+  and with random damage.
+
 And one for fun: `scripts/breaks.ts` cut 1,800 transistors, one at a time, and watched the game for three
-seconds each. 1,138 cuts made no visible difference, 414 made a lively mess, 224 froze the picture and 4
-crashed the processor outright.
+seconds each. 1,185 cuts changed nothing. In 229 cases the game went differently but looked perfectly
+normal. 194 spoiled the picture, 186 froze it and 6 crashed the processor outright.
 
 ## Run it yourself
 

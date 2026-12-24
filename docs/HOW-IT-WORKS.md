@@ -20,13 +20,20 @@ the page            src/sim runs it, src/world draws it, src/ui explains it
 
 ## Running the gates
 
-`src/sim/gatesim.ts` sorts the chip's 8,139 working gates so that each one comes after everything it
+`src/sim/gatesim.ts` sorts the chip's 8,429 working gates so that each one comes after everything it
 listens to, then writes a WebAssembly module with a few instructions per gate. One call is one tick of
 the clock: all the gates settle, then all the flip-flops and memories capture at once. The module knows
 nothing about processors. It only knows gates.
 
-On an M-series laptop it manages about 600,000 ticks a second. The console runs at 245,760, which is
-exactly 60 frames of 4,096 ticks. The real chip was laid out for 12.5 million, but the games were
+The foundry describes its gates as sums of products, which is a slow way to compute them: an exclusive or
+becomes three operations instead of one. `src/sim/factor.ts` finds the short form from each gate's truth
+table. A signal that has passed through a chain of repeaters is still the same signal, so it is stored
+once. Together these made it 1.4 times as fast in Firefox, 1.5 in Chrome and 1.8 in Safari's engine, which a phone or
+a laptop on its last battery can use.
+
+On an M5 laptop it manages between one and one and a half million ticks a second, depending on the browser.
+The console runs at 245,760, which is exactly 60 frames of 4,096 ticks. A device that cannot keep up runs
+the game slower, and the page says so. The real chip was laid out for 12.5 million, but the games were
 written for this speed.
 
 Cutting a transistor recompiles the module, which takes about 20 ms, with a new truth table for the
@@ -43,10 +50,20 @@ Zoom in and time slows, until you are watching one tick last several minutes.
 At that point `src/sim/ripple.ts` takes over. It knows the state before the tick and the state after,
 and fills in the journey: the clock edge spreads through its tree of repeaters, the flip-flops change,
 and the news ripples outwards, each gate taking as long as the timing analysis of the layout says. A
-typical tick has around 550 changes and the last one lands about 51 ns in. The clock in the console is much
+typical tick has around 600 changes and the last one lands about 53 ns in. The clock in the console is much
 slower than that, so most of every tick is spent waiting. In slow motion the wait is left out: a tick is shown
 as the 80 ns the chip was laid out for. Very deep down, it skips
 ticks in which the gate you are looking at does nothing, and says so.
+
+## What happens when you press a button?
+
+For the second tour there are two chips, both run gate by gate, both starting from the same instant. One of
+them does not feel the button. After every tick, `src/sim/worker.ts` compares all their wires and all their
+memory, and the page dims everything that is the same in both.
+
+The route the camera takes is not written down. The simulator runs ahead until the two chips are about to
+differ in a new flip-flop, says which one, and the camera goes there. That it turns out to be bit 4 of
+register 9 is the compiler's doing, and would change if you edited the game.
 
 ## Drawing it
 
@@ -83,5 +100,7 @@ memory.
 
 ## Hearing it
 
-The chip has two sound wires. The loudspeaker gets their average, 48,000 times a second. Point at any
-other wire with the sound on and the speaker is connected to that instead.
+The chip has two sound wires. The loudspeaker gets their average, 48,000 times a second, so when time slows
+down the music sinks until it is a row of clicks. Below a hundred ticks a second something else takes
+over: every wire that changes makes a short, quiet drop of sound, at the moment it changes. A tick becomes a
+shower of rain with a dry spell after it. Point at a wire and the speaker is connected to that instead.

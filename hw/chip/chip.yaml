@@ -1,5 +1,5 @@
 # The whole chip: Turtle, its memory and a ring of forty pads. LibreLane "Chip" flow, sky130A.
-# Run hw/pads/prep.sh first: it collects the pad cells from the kit. The ring's settings follow
+# Run hw/pads/prep.py first: it collects the pad cells from the kit. The ring's settings follow
 # github.com/lai3d/suanpan (Apache-2.0), where the reasons for most of them are explained.
 meta:
   version: 2
