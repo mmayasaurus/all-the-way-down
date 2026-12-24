@@ -73,8 +73,8 @@ export class Tour {
     add(2.2, pts[0][0] * MM, pts[0][1] * MM, zb, 0.026, undefined, 0.2);
     pts.slice(1).forEach(([x, y], i) => { const [a, b] = pts[i], far = Math.hypot(x - a, y - b); if (far > 0.4) add(Math.max(0.35, far / 9), x * MM, y * MM, zb, 0.024, undefined, 0.2 - i * 0.03); });
     const pad = on(T.pad.x, T.pad.y);
-    add(2.6, (pad.x + pts[pts.length - 1][0] * MM) / 2, (pad.y + pts[pts.length - 1][1] * MM) / 2, DIE.z, 0.011, { title: 'Into the chip', body: 'The copper stops at a leg of the chip. A gold wire carries the bit the last few millimetres, to a pad on the silicon.' });
-    add(3, pad.x, pad.y, DIE.z, 0.0019);
+    add(2.6, (pad.x + pts[pts.length - 1][0] * MM) / 2, (pad.y + pts[pts.length - 1][1] * MM) / 2, DIE.z, 0.021, { title: 'Into the chip', body: 'The copper stops at a leg of the chip. A gold wire carries the bit the last few millimetres, to a pad on the silicon.' });
+    add(3.4, pad.x, pad.y, DIE.z, 0.0021);
     add(2.4, pad.x, pad.y, DIE.z, 0.0011);
     const cell = on(...T.cell), fet = on(T.x, T.y);
     add(4.5, cell.x, cell.y, zd(4e-4), 4e-4, { title: 'Upstream', body: 'Behind the pad, wires lead back to the painter: the part of the chip that decides the colour of every dot.' });

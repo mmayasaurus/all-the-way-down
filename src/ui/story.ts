@@ -45,6 +45,7 @@ export function describe(v: View): Words {
   const [x, y] = v.spot, W = v.layout.w, H = v.layout.h, inside = x > 0 && y > 0 && x < W && y < H;
   if (!inside && w > 1e-4) return { title: onChip ? 'The edge of the chip' : 'The circuit board', body: onChip ? 'A gold floor, and the gold wires that tie the chip to its package.' : `You are looking at ${size(w)} of it.` };
   if (w > 7e-4) return { title: 'The whole computer', body: `Everything the console does happens on this square, about 2 mm wide. The four big blocks are its memory, all 8 kilobytes of it. The glittering part between them is where it thinks.` };
+  if (w > 4e-5 && v.find.drawing(x, y, 1200)) return { title: 'It’s turtles all the way down', body: 'Chip designers like to hide drawings in the metal. These would be on the real chip too: nine turtles, each smaller than the last, connected to nothing at all.' };
   const mem = v.find.memoryAt(x, y);
   if (mem >= 0 && w > 9e-8) {
     if (w > 5e-5) return { title: 'Memory', body: 'Two kilobytes in this block: 16,384 cells in rows and columns, each holding one bit. The game, its score and its variables all live here.' };

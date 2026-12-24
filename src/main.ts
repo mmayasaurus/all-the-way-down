@@ -255,7 +255,7 @@ async function start() {
       hud.screen(last, rig.far < 0.028 || rig.home.s !== 1 && rig.dist > 1.6e-9);
     }
     if (last) { editor.update(last, paused || hz < 100); marks.update(last, project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6); }
-    hud.update(now, viewWidth(), stage.day, rewinding && last ? `${Math.max(0, Math.round(last.history))} seconds of the past left` : paused ? 'Time is stopped' : hz >= FULL * 0.98 ? speed() : cap(secondOf(hz)), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
+    hud.update(now, viewWidth(), viewWidth() / rig.home.s, stage.day, rewinding && last ? `${Math.max(0, Math.round(last.history))} seconds of the past left` : paused ? 'Time is stopped' : hz >= FULL * 0.98 ? speed() : cap(secondOf(hz)), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
     hover(); breaker.update(); names.update(rig.dist, project, rig.home.s === 1 && !tour.on);
     stage.render(); requestAnimationFrame(loop);
   };
@@ -301,6 +301,7 @@ async function start() {
     const [x, y] = spot(h), show = die.u.uShow.value as number[]; let high = 19; while (high > 9 && show[high] < 0.4) high--;
     const net = rig.dist < 2.6e-4 ? find.wireAt(x, y, 9, high) : -1; light(net); probe(net);
     const finger = pointer.pointerType === 'touch', px = pointer.clientX + (finger ? -90 : 14), py = pointer.clientY + (finger ? -110 : 16);
+    if (net < 0 && show[19] > 0.4 && find.drawing(x, y, 0)) { hud.label('<b>A turtle.</b> It is not connected to anything', px, py); return; }
     if (net >= 0 && clockish.has(net)) { hud.label('<i class="hot"></i><b>The clock</b>, up and down 245,760 times a second', px, py); return; }
     if (net >= 0) {
       const d = drv[net], from = d ? chip.cells[d[0]] : undefined, src = from ? `${wordsFor(chip, from).name.toLowerCase().replace(/^(nand|nor|and|or|not)\b/, (m) => m.toUpperCase())} in ${blockOf(chip, from.m)[0]}` : 'outside the chip', on = die.volts[net] > 127;

@@ -88,9 +88,10 @@ export class Hud {
   }
   private pinKey = '';
 
-  update(now: number, width: number, day: number, pace: string, paused: boolean, rushing: boolean, slow: boolean): void {
+  update(now: number, width: number, farWidth: number, day: number, pace: string, paused: boolean, rushing: boolean, slow: boolean): void {
     const s = document.documentElement.style, d = Math.round(day * 50) / 50, deep = Math.min(1, Math.max(0, (TOP - Math.log10(width)) / 4.6));
-    s.setProperty('--day', String(d)); s.setProperty('--ink-day-share', String(Math.min(1, Math.max(0, (d - 0.5) * 5)))); s.setProperty('--casual', String(Math.round((1 - deep) * 20) / 20)); s.setProperty('--mono', String(Math.round(Math.max(0, deep - 0.55) * 22) / 20));
+    s.setProperty('--day', String(d)); s.setProperty('--ink-day-share', String(Math.round(20 * Math.min(1, Math.max(0, Math.min((d - 0.5) * 5, (farWidth - 0.085) / 0.045)))) / 20));   // light words while the dark shell is behind them
+    s.setProperty('--casual', String(Math.round((1 - deep) * 20) / 20)); s.setProperty('--mono', String(Math.round(Math.max(0, deep - 0.55) * 22) / 20));
     this.name.style.opacity = width > 0.05 ? '1' : '0.0';
     const at = Math.min(1, Math.max(0, this.at(width))); this.turtle.style.top = `${at * 100}%`;
     const v = at - this.wasAt; this.wasAt = at; this.paddle += Math.min(0.5, Math.abs(v) * 90) + 0.012;

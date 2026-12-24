@@ -61,6 +61,13 @@ export class Finder {
     return best;
   }
   private wires: Map<number, number[]> | undefined;
+  /** Is there a drawing in the top metal within `r` of this point? It is the only top metal that belongs to no wire. */
+  drawing(x: number, y: number, r: number): boolean {
+    const L = this.layout, box = L.get('wireBox');
+    if (!this.art) { const layer = L.get('wireLayer'), net = L.get('wireNet'); this.art = []; for (let i = 0; i < layer.length; i++) if (layer[i] === 19 && net[i] === 65535) this.art.push(i); }
+    return this.art.some((i) => x > box[i * 4] - r && x < box[i * 4 + 2] + r && y > box[i * 4 + 1] - r && y < box[i * 4 + 3] + r);
+  }
+  private art: number[] | undefined;
   /** The nearest memory cell to a point in a memory block: the middle of one of its transistors, and its outline. */
   bitNear(x: number, y: number): { x: number; y: number; box: [number, number, number, number]; bit: number } | undefined {
     const L = this.layout, bi = this.memoryAt(x, y); if (bi < 0) return undefined;

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 32 32"><g class="legs" fill="#7fcf6a" stroke="#1c4a35" stroke-width="1.1">
+<ellipse class="l1" cx="-8.5" cy="7" rx="5" ry="2.6" transform="rotate(40 -8.5 7)"/><ellipse class="l2" cx="8.5" cy="7" rx="5" ry="2.6" transform="rotate(-40 8.5 7)"/>
+<ellipse class="l3" cx="-7.4" cy="-7.6" rx="3.8" ry="2.2" transform="rotate(-38 -7.4 -7.6)"/><ellipse class="l4" cx="7.4" cy="-7.6" rx="3.8" ry="2.2" transform="rotate(38 7.4 -7.6)"/></g>
+<path d="M-1.2 -10 L0 -13.4 L1.2 -10z" fill="#7fcf6a" stroke="#1c4a35"/><ellipse cx="0" cy="11.4" rx="3.5" ry="3.9" fill="#7fcf6a" stroke="#1c4a35" stroke-width="1.1"/>
+<circle cx="-1.5" cy="12.8" r=".75" fill="#12261c"/><circle cx="1.5" cy="12.8" r=".75" fill="#12261c"/>
+<ellipse cx="0" cy="0" rx="8.6" ry="9.8" fill="#2f8f7e" stroke="#14433a" stroke-width="1.2"/><path d="M0 -4.6L4 -2.2V2.6L0 5L-4 2.6V-2.2z" fill="#f7b63f" stroke="#14433a" stroke-width="1"/>
+<path d="M0 -4.6V-9.6M4 -2.2L8 -4.4M4 2.6L8 4.6M0 5V9.7M-4 2.6L-8 4.6M-4 -2.2L-8 -4.4" stroke="#14433a" stroke-width="1" fill="none"/></svg>

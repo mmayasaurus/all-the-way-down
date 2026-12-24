@@ -26,10 +26,16 @@ export class PlaceNames {
     layout.head.blocks.forEach((b, i) => { const k = chip.cells[b.cell].n.slice(-1); void i; add(`memory, ${Number(k) * 2} to ${Number(k) * 2 + 2} KB`, b.x / 5 + b.w / 10, b.y / 5 + b.h / 10, 4.2e-3, 5e-4, 'big'); });
     for (const p of pads(layout)) { const name = p.cell < 0 ? 'power' : (() => { const k = chip.cells[p.cell].n.slice(3); return PINS[k] ?? PINS[k.replace(/\d+$/, '')] ?? k; })(); add(name, p.x, p.y, 1.3e-3, 1.2e-4, 'pad'); }
   }
+  private kept: [number, number, number, number][] = []; private keptAt = 0;
+  /** Nor do they cover the words and buttons. */
+  private keepOut(): [number, number, number, number][] {
+    if (performance.now() - this.keptAt > 400) { this.keptAt = performance.now(); this.kept = [...document.querySelectorAll('.caption, .gauge, .mini.on, .tools, .panel:not([hidden])')].map((e) => { const r = e.getBoundingClientRect(); return [r.left - 6, r.top - 6, r.right + 6, r.bottom + 6]; }); }
+    return this.kept;
+  }
   update(dist: number, project: (x: number, y: number) => { x: number; y: number } | undefined, on: boolean): void {
     this.layer.style.display = on && dist < 4.6e-3 && dist > 1e-4 ? '' : 'none'; if (this.layer.style.display) return;
     // Names never overlap: the first to claim a spot keeps it.
-    const taken: [number, number, number, number][] = [];
+    const taken: [number, number, number, number][] = [...this.keepOut()];
     for (const n of this.names) {
       const a = Math.min(1, Math.max(0, Math.log(n.from / dist) * 5)) * Math.min(1, Math.max(0, Math.log(dist / n.to) * 4)), p = a > 0.02 ? project(n.x, n.y) : undefined;
       if (!p) { n.el.style.opacity = '0'; continue; }

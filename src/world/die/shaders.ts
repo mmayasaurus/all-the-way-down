@@ -81,6 +81,7 @@ out vec4 vEdge;
 flat out vec4 vCut;
 void main() {
   int net = int(info & 0x3ffffu), layer = int((info >> 18) & 31u), cut = int((info >> 23) & 15u);
+  if (layer == 19 && net == 65535) cut = 15;      // the drawings in the top metal are made of touching pieces
   float show = uShow[layer];
   vShow = show;
   vState = vec4(0.0); vFace = face; vLayer = layer; vEdge = vec4(0.0); vCut = vec4(0.0); vView = vec3(0.0); vZ = 0.0;
