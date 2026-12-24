@@ -1,6 +1,6 @@
 // node scripts/film.ts loop|dot|press out.mp4 [WxH] [first second] [last second] : film the page one frame at a time, with sound.
 // node scripts/film.ts loop out.png WxH 0.5,4.2,... : only the pictures at those moments, as out-0.png and so on.
-// WARM=n lets n frames go by first. PLAIN=1 leaves out the words and the ruler. SCOUT=1 films nothing and reports how long the transistor on the way down is switched on.
+// WARM=n lets n frames of the game go by first (200). PLAIN=1 leaves out the words and the ruler. SCOUT=1 films nothing and reports how long the transistor on the way down is switched on.
 // The page's clock is replaced, and the simulator is told to work out exactly one frame, so nothing is ever dropped.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, openSync, writeSync } from 'node:fs';
@@ -28,9 +28,9 @@ await page.evaluate(({ scene, SPEED, LINES, plain }) => {
   hud.hint(); dispatchEvent(new KeyboardEvent('keydown', { key: 'F13' }));       // no idle swaying
   const css = document.createElement('style'); document.head.append(css);
   const zoom = innerWidth / (innerWidth < innerHeight ? 560 : 1180);
-  css.textContent = `.tools, .mini, .hint, .tag, .names, .name { display: none !important } .hud, .film { zoom: ${zoom} } .gauge .like { display: none } .gauge .turtle { will-change: auto !important; filter: none !important }
+  css.textContent = `.tools, ${scene === 'press' ? '' : '.mini, '}.hint, .tag, .names, .name { display: none !important } .hud, .film { zoom: ${zoom} } .gauge .like { display: none } .gauge .turtle { will-change: auto !important; filter: none !important }
     .film { position: fixed; left: 26px; right: 26px; bottom: 34px; font-size: 40px; font-weight: 830; line-height: 1.05; letter-spacing: -0.02em; font-variation-settings: "CASL" 1, "CRSV" 1, "slnt" -6; color: var(--ink); text-shadow: 0 1px 18px rgb(0 0 0 / calc(0.55 * (1 - var(--ink-day-share)))); }
-    ${scene === 'loop' ? '.caption, .shade { display: none !important }' : '.caption .pace button { display: none } .caption { width: 30rem }'}`;
+    ${scene === 'loop' ? '.caption, .shade { display: none !important }' : '.caption .pace button { display: none } .caption { width: 24rem }'}`;
   if (plain) css.textContent += '.film, .hud { display: none !important }';
   const line = document.createElement('div'); line.className = 'film'; document.body.append(line);
   const heard: number[] = []; g.speaker.play = (v: Float32Array) => { for (const x of v) heard.push(x); }; g.listen = () => heard.splice(0); g.send({ t: 'sound', on: true });
@@ -60,14 +60,16 @@ if (scene !== 'loop') await page.evaluate((scene) => { (window as any).hud.click
 const total = scene === 'loop' ? Math.round(await page.evaluate(() => (window as any).length) * FPS) : Infinity, first = Math.round((Number(from) || 0) * FPS), end = Math.min(total, Math.round(Number(to) * FPS));
 process.stdout.write(`${scene}: ${total} frames\n`);
 const warm = async (n: number) => { for (let k = 0; k < n; k++) { await page.evaluate((dt) => (window as any).advance(dt), STEP / 1000); await page.clock.runFor(STEP); } };
-await warm(Number(process.env.WARM ?? 0));
+// From the first frame on, the chip's time is ours. Then begin at the beginning, so that it does not matter how long the page took to load.
+await warm(1); await page.evaluate(() => { const g = window as any; g.send({ t: 'cart', program: g.program.built.bytes }); });
+await warm(Number(process.env.WARM ?? 200));
 if (process.env.SCOUT) {
   let line = '';
   for (let i = 0; i < 1010; i++) {
     await page.evaluate((t) => (window as any).at(t), i / FPS); await warm(1); if (i < 770 || i % 12) continue;
     line += await page.evaluate(() => { const g = window as any, r = g.deep.at((g.rig.target.x - g.deep.anchor.x) / 1e-9); return !r ? '?' : g.die.volts[r.net] > 127 ? '#' : '.'; });
   }
-  process.stdout.write(`WARM=${process.env.WARM}: ${line}\n`); await browser.close(); process.exit(0);
+  process.stdout.write(`WARM=${process.env.WARM}: ${line} at tick ${await page.evaluate(() => (window as any).sim().clocks)}\n`); await browser.close(); process.exit(0);
 }
 if (out.endsWith('.png')) {
   for (const [i, t] of from.split(',').map(Number).entries()) {
@@ -98,5 +100,5 @@ if (!sharp) throw new Error('the page gave up some of its sharpness along the wa
 const rate = Math.round(samples / (n / FPS)), box = 'highpass=f=110,equalizer=f=1300:t=q:w=0.8:g=4,lowpass=f=6800,volume=0.5,aresample=48000,alimiter=limit=0.8', fade = BLEND / FPS, last = (n - BLEND) / FPS;
 // The loop was filmed a little past its end. Fade that into its beginning, and there is no seam.
 const join = `[0:v]split=3[a][b][c];[a]trim=start=${last},setpts=PTS-STARTPTS,format=yuv420p[tail];[b]trim=end=${fade},setpts=PTS-STARTPTS,format=yuv420p[head];[tail][head]xfade=transition=fade:duration=${fade - 1 / FPS}:offset=0[mix];[c]trim=start=${fade}:end=${last},setpts=PTS-STARTPTS[rest];[mix][rest]concat=n=2:v=1[v];[1:a]${box},asplit=2[x][y];[x]atrim=end=${last},asetpts=PTS-STARTPTS,afade=t=in:d=${fade}[p];[y]atrim=start=${last},asetpts=PTS-STARTPTS,afade=t=out:d=${fade}[q];[p][q]amix=inputs=2:normalize=0:duration=first[s]`;
-execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', RAW, '-f', 'f32le', '-ar', String(rate), '-ac', '1', '-i', PCM, '-filter_complex', whole ? join : `[0:v]null[v];[1:a]${box}[s]`, '-map', '[v]', '-map', '[s]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: 'inherit' });
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', RAW, '-f', 'f32le', '-ar', String(rate), '-ac', '1', '-i', PCM, '-filter_complex', whole ? join : `[0:v]null[v];[1:a]${box}[s]`, '-map', '[v]', '-map', '[s]', '-c:v', 'libx264', '-preset', 'slow', '-crf', process.env.CRF ?? '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: 'inherit' });
 process.stdout.write(`${out}: ${n} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s, sound at ${rate} Hz\n`);

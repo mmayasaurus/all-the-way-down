@@ -59,7 +59,7 @@ const past: Moment[] = [], EVERY = 1 / 8, KEEP = 480 /* a minute */;
 let sincePast = 0, rewinding = false, sinceRecall = 0;
 
 function boot(program: Uint8Array) {
-  it.boot(program, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)); past.length = 0; phase = 1;
+  it.boot(program, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)); past.length = 0; phase = 1; owed = 0;
   if (healthy && twin) { twin.copy(it); aim = undefined; } else part();
 }
 /** The two consoles go their separate ways, and we stay with ours. */
@@ -137,7 +137,7 @@ function fetchTick(patient: boolean) {
       for (; j < 64 && !found; j++) { tick(); sim.settle(); const now = watch.map((w) => sim.nets[w]); found = now.some((v, i) => v !== old[i]); old = now; }
       if (found) { revive(m); traceN = n0; for (let i = 0; i < j - 1; i++) tick(); }
       skipped += found ? j - 1 : j;
-      if (!found && performance.now() - t0 > 8) { sound = on; still(); return false; }
+      if (!found && patience < Infinity && performance.now() - t0 > 8) { sound = on; still(); return false; }
     }
     sound = on;
   }

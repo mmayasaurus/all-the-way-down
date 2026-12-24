@@ -77,7 +77,7 @@ async function start() {
     if (m.t === 'error') fail(m.message);
     else if (m.t === 'sound') speaker.play(m.samples);
     else if (m.t === 'there') press.there(m.ticks, m.lands);
-    else if (m.t === 'frame') { last = m; damage(m); breaker.watch(m.other, !pressing()); const lit = pressing() || (breaker.lit && !guide.on) ? m.other : undefined; die.setState(m.level, m.busy, m.ram, lit); die.apart = lit ? 1 : 0; embers.set(lit?.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
+    else if (m.t === 'frame') { last = m; damage(m); breaker.watch(m.other, !pressing()); const lit = (pressing() && press.touched) || (breaker.lit && !guide.on) ? m.other : undefined; die.setState(m.level, m.busy, m.ram, lit); die.apart = lit ? 1 : 0; embers.set(lit?.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
   };
   const linked = await fromLink(location.hash), program = new Program(linked, CARTS.find((c) => c.id === parse(location.hash)?.game));
   toy.setCart(program.cart.title, program.cart.a, program.cart.b);
@@ -307,7 +307,7 @@ async function start() {
     if (last) {
       hud.say(guide.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere(), level, finished: program.finished(last.pc) }));
       hud.tally(pressing() ? last.other : undefined, press.note); hud.running(hz < SLOW && !guide.on && rig.dist > 1e-7 && !inside ? program.whereIs(last.pc) : undefined);
-      hud.screen(last, !!last.other || rig.far < 0.028 || (inside && rig.dist > 1.6e-9), rig.dist > 0.12, pressing() ? ['A pressed', 'left alone'] : ['yours', 'healthy']);
+      hud.screen(last, !!last.other || rig.far < 0.028 || (inside && rig.dist > 1.6e-9), rig.dist > 0.12, pressing() ? (press.touched ? ['A pressed', 'left alone'] : ['one', 'the other']) : ['yours', 'healthy']);
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
       editor.update(last, paused || hz < SLOW); marks.update(last, atlas.project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6);
     }
@@ -317,7 +317,7 @@ async function start() {
 
   hud.root.classList.add('on'); loading.classList.add('off'); setTimeout(() => loading.remove(), 800);
   // For the curious, and for the scripts that photograph this page.
-  Object.assign(window, { rig, tour, press, speaker, die, deep, dive, toy, stage, sharpness, send, find, inner, chip, layout, nodes, hud, atlas, sim: () => last, focusCell: () => inst });
+  Object.assign(window, { rig, tour, press, speaker, die, deep, dive, toy, stage, sharpness, program, send, find, inner, chip, layout, nodes, hud, atlas, sim: () => last, focusCell: () => inst });
   requestAnimationFrame(loop);
 }
 

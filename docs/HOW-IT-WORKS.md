@@ -65,6 +65,17 @@ The route the camera takes is not written down. The simulator runs ahead until t
 differ in a new flip-flop, says which one, and the camera goes there. That it turns out to be bit 4 of
 register 9 is the compiler's doing, and would change if you edited the game.
 
+## Breaking it
+
+The first cut brings the second chip back. This time it is an exact copy made at the moment of the cut, without
+the cut, and from then on the two run side by side. The page counts how many wires and bits differ, and can
+light them up. A device that cannot run both at full speed drops the healthy one.
+
+The pieces in the museum were found by cutting about two thousand transistors, one at a time, and looking at what
+became of the picture. `scripts/breaks.ts` did most of that, and `src/games/museum.ts` is the list. The labels
+describe what can be seen. A cause is only given where it was checked: under *Totem poles*, for instance, the
+painter's height register really does read 40 where the program wrote 8.
+
 ## Drawing it
 
 The chip is about 19 million boxes. `src/world/die` cuts it into tiles 41 µm across and builds only the

@@ -31,6 +31,8 @@ export class Press extends Journey {
   private alone: number | undefined;
   /** a remark for the tally: how long nothing happened, and so on */
   note = '';
+  /** somebody has pressed the button */
+  touched = false;
 
   constructor(rig: Rig, dive: Dive, chip: Chip, layout: Layout, find: Finder, hooks: PressHooks) {
     super(rig, dive); this.chip = chip; this.layout = layout; this.hooks = hooks;
@@ -73,11 +75,11 @@ export class Press extends Journey {
     const differs = (n: number) => (hooks.frame()?.other?.odd[n] ?? 0) > 127;
     const go = (nets: Iterable<number>, early = false) => { this.lands = undefined; hooks.send({ t: 'until', nets: [...nets], early }); };
     const [, kx, ky] = KEYS[A], [f1, f2] = chain, p1 = on(f1), p2 = on(f2), pad = on(pads(L).find((k) => k.cell >= 0 && chip.cells[k.cell].n === `io_key${A}`) ?? { x: 0, y: L.h / 2 });
-    this.begin(); this.note = ''; this.alone = undefined; hooks.restart();
+    this.begin(); this.note = ''; this.touched = false; this.alone = undefined; hooks.restart();
     const title = 'What happens when you press a button?';
     this.add(2.4, 0, 0, 0, this.home, { say: { title, body: 'Here are two consoles, alike down to the last bit. In a moment somebody presses A on one of them and leaves the other alone.' }, until: () => { const f = hooks.frame(); return !!f?.ready && f.clocks > 330000; } });
-    this.add(3.6, 0, 0, 0, this.home);
-    this.add(2.6, (kx - 4) * MM, (ky + 1) * MM, 0, 0.115 * this.back, { act: () => { this.pace = 0; this.keys = 1 << A; this.alone = 0; hooks.send({ t: 'whatif', alone: 1 << A }); }, say: { title: 'One finger', body: 'Time is standing still. From now on only one thing is lit: whatever is different in the console that was touched. So far, that is a single strip of copper.' } });
+    this.add(3.6, 0, 0, 0, this.home, { act: () => { this.alone = 0; hooks.send({ t: 'whatif', alone: 1 << A }); } });
+    this.add(2.6, (kx - 4) * MM, (ky + 1) * MM, 0, 0.115 * this.back, { act: () => { this.pace = 0; this.keys = 1 << A; this.touched = true; this.alone = 0; hooks.send({ t: 'whatif', alone: 1 << A }); }, say: { title: 'One finger', body: 'Time is standing still. From now on only one thing is lit: whatever is different in the console that was touched. So far, that is a single strip of copper.' } });
     // Along the copper, to the chip.
     const route = PCB.routes.find((r) => r.net === `key${A}`)!, from = (p: number[]) => Math.hypot(p[0] - PCB.chip[0], p[1] - PCB.chip[1]), pts = from(route.pts[0]) < from(route.pts[route.pts.length - 1]) ? [...route.pts].reverse() : route.pts, zb = Z.boardTop * MM;
     // Start where the copper comes out from under the button.

@@ -2,7 +2,7 @@
 
 **[Open it in your browser](https://mmayasaurus.github.io/all-the-way-down/)** and scroll.
 
-![Zooming from a game console into its circuit board, its chip, a logic gate, a transistor and an atom, which has the same console inside it](docs/loop.gif)
+![Zooming from a game console into its circuit board, its chip, a logic gate, a transistor and an atom, which has the same console inside it](docs/loop.webp)
 
 A see-through game console you can zoom into without ever stopping. Past the screen is the circuit
 board. On the board is a chip. In the chip are wires, then gates, then transistors, then atoms. One of
@@ -101,7 +101,7 @@ To build the chip again you need Docker and patience: see [docs/CHIP.md](docs/CH
 
 ## How it was made
 
-Claude, an AI made by Anthropic, designed and built this in a single 16-hour run. The brief was to make
+Claude, an AI made by Anthropic, designed and built this in about 16 hours of work. The brief was to make
 something amazing, with the choice of what left open. No person wrote or reviewed the code, the Verilog or
 these words before they were published, so if you find a mistake, please open an issue.
 
