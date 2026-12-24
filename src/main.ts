@@ -11,6 +11,7 @@ import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
 import { MemoryMap } from './data/memory.ts';
 import { pads as landings } from './data/pads.ts';
 import { CARTS, type Cart } from './games/index.ts';
+import type { Exhibit } from './games/museum.ts';
 import { compile } from './lang/index.ts';
 import { clockTree } from './sim/gatesim.ts';
 import { type FromSim, SLOW, type SimFrame, type ToSim } from './sim/messages.ts';
@@ -76,19 +77,32 @@ async function start() {
     if (m.t === 'error') fail(m.message);
     else if (m.t === 'sound') speaker.play(m.samples);
     else if (m.t === 'there') press.there(m.ticks, m.lands);
-    else if (m.t === 'frame') { last = m; breaker.watch(m.other, !pressing()); const lit = pressing() || (breaker.lit && !guide.on) ? m.other : undefined; die.setState(m.level, m.busy, m.ram, lit); die.apart = lit ? 1 : 0; embers.set(lit?.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
+    else if (m.t === 'frame') { last = m; damage(m); breaker.watch(m.other, !pressing()); const lit = pressing() || (breaker.lit && !guide.on) ? m.other : undefined; die.setState(m.level, m.busy, m.ram, lit); die.apart = lit ? 1 : 0; embers.set(lit?.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
   };
-  const linked = await fromLink(location.hash), program = new Program(linked);
+  const linked = await fromLink(location.hash), program = new Program(linked, CARTS.find((c) => c.id === parse(location.hash)?.game));
   toy.setCart(program.cart.title, program.cart.a, program.cart.b);
   send({ t: 'init', chip, delay: new Uint8Array(files.delay), program: program.built.bytes });
   function rewind(on: boolean) { if (on === rewinding) return; if (on) halt(); rewinding = on; send({ t: 'rewind', on }); }
 
   /** Put a cartridge in. A program that is being worked on is swapped without the ceremony. */
   function insert(cart: Cart, made = compile(cart.source)) {
+    staged = undefined;
     const again = cart.id === 'own' && program.cart.id === 'own' && cart.title === program.cart.title;
     const go = () => { program.built = made; send({ t: 'cart', program: made.bytes }); };
     program.cart = cart; shelf.mark(cart);
     if (again) go(); else toy.setCart(cart.title, cart.a, cart.b, go);
+  }
+
+  /** A console that is about to be broken: once its game has been running for `wait` seconds, make these cuts. */
+  let staged: { cuts: [number, number][]; wait: number; /** ticks on the clock when the cartridge was changed */ from: number; exhibit?: Exhibit; then?: () => void } | undefined;
+  function damage(f: SimFrame) {
+    if (!staged) return; if (f.clocks < staged.from) staged.from = 0;
+    if (staged.from || f.clocks < staged.wait * FULL) return;
+    const s = staged; staged = undefined; for (const [i, t] of s.cuts) breaker.cut(i, t, s.exhibit); s.then?.();
+  }
+  function exhibit(e: Exhibit) {
+    halt(); plainAddress(); breaker.mend(); paused = rushing = false; dive.goal = home(); dive.aim({ x: 0, y: 0 });
+    insert(CARTS.find((c) => c.id === e.cart)!); staged = { cuts: [e.cut], wait: e.wait, from: last?.clocks ?? 0, exhibit: e };
   }
 
   /** Whoever is showing the visitor around: one of the two tours. */
@@ -111,12 +125,14 @@ async function start() {
     home: () => { halt(); dive.goal = home(); dive.aim({ x: 0, y: 0 }); },
     pause: () => { paused = !paused; }, rush: () => { rushing = !rushing; }, step: () => send({ t: 'step' }), rewind, tool,
   });
-  const shelf = new Shelf(hud.root, (c) => { insert(c); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }, () => hud.click('code'));
+  /** Whatever place or program the address bar named, it is no longer the one on show. */
+  const plainAddress = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
+  const shelf = new Shelf(hud.root, (c) => { insert(c); plainAddress(); }, () => hud.click('code'));
   const editor = new Editor(hud.root, memory, {
     run: (made) => insert(Program.own(editor.source), made), close: () => hud.click('code'),
     visit: (address, size) => { const s = marks.show(address, size); dive.visit(atlas.place(s.x, s.y), 2.1e-4); },
   });
-  const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(atlas.place(x, y), 1.9e-6), project: atlas.project, transistors: countTransistors(layout) });
+  const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(atlas.place(x, y), 1.9e-6), project: atlas.project, stage: exhibit, transistors: countTransistors(layout) });
   const trips = new Trips(hud.root, (t) => { halt(); hud.press('tour', true); hud.focus('tour'); document.body.classList.remove('busy'); if (t === 'press') { guide = press; if (!press.start()) hud.press('tour', false); } else { guide = tour; startTour(); } });
   const aboutPanel = about(hud.root), names = new PlaceNames(document.body, chip, layout, find), marks = new BitMarks(document.body, memory);
   shelf.mark(program.cart);
@@ -169,8 +185,10 @@ async function start() {
   const links = new Links(rig, dive, atlas);
   function goTo(hash: string) {
     const to = parse(hash); if (!to) return; halt();
-    for (const [i, f] of to.cuts) breaker.cut(i, f);
-    if (to.at) { hud.hint(undefined); dive.visit(atlas.place(to.at.x, to.at.y), to.at.dist); }
+    const { at } = to, go = () => { if (at) { hud.hint(undefined); dive.visit(atlas.place(at.x, at.y), at.dist); } }, cart = CARTS.find((c) => c.id === to.game), swap = !!cart && cart !== program.cart;
+    if (swap) insert(cart); if (!swap && !to.cuts.length) { go(); return; }
+    // Damage from the very first moment would spoil the loading of the game.
+    paused = rushing = false; staged = { cuts: to.cuts, wait: 2.2, from: swap ? last?.clocks ?? 0 : 0, then: go };
   }
   async function follow() {
     const source = await fromLink(location.hash); if (source === undefined) { goTo(location.hash); return; }
@@ -291,7 +309,7 @@ async function start() {
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
       editor.update(last, paused || hz < SLOW); marks.update(last, atlas.project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6);
     }
-    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on) links.update(dt, breaker.list);
+    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on) links.update(dt, breaker.list, program.cart.id === 'own' || program.cart === CARTS[0] ? undefined : program.cart.id);
     stage.render(); requestAnimationFrame(loop);
   };
 

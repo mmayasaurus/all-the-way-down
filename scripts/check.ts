@@ -53,6 +53,12 @@ let worst = await cut(); for (let i = 0; i < 5 && worst < 50; i++) worst = Math.
 ok('a cut spreads, compared with a healthy console', worst >= 50 && toll.includes('from a healthy console'), toll);
 await page.getByRole('button', { name: 'Light up the damage' }).click(); await page.waitForTimeout(900); const lit = await page.evaluate(() => (window as never as { die: { apart: number } }).die.apart);
 await page.getByRole('button', { name: 'Mend everything' }).click(); await page.waitForTimeout(700); ok('and mending puts it away', lit === 1 && !(await twin()) && await page.evaluate(() => (window as never as { die: { apart: number } }).die.apart) === 0); await press('Break');
+// A piece from the museum: the right game goes in, is healthy for a moment, and is then broken.
+await press('Break'); await page.getByRole('button', { name: 'Museum' }).click(); await page.waitForTimeout(400); const hung = await page.locator('.frame').count(); await page.getByRole('button', { name: /^Butterfly/ }).click();
+const broke = await page.waitForFunction(() => document.querySelectorAll('.wound').length === 1, undefined, { timeout: 12000 }).then(() => true, () => false); await page.waitForTimeout(2500);
+const piece = await page.evaluate(() => [document.querySelector('.story h3')!.textContent, location.hash, (window as never as { sim(): { other?: { px: Uint8Array }; px: Uint8Array } }).sim()] as const).then(async ([a, b]) => [a, b, await page.evaluate(() => { const f = (window as never as { sim(): { other?: { px: Uint8Array }; px: Uint8Array } }).sim(); return f.other ? f.px.reduce((n, v, i) => n + (v !== f.other!.px[i] ? 1 : 0), 0) : -1; })] as const);
+ok('the museum breaks a console on demand', hung === 24 && broke && piece[0] === 'Butterfly' && piece[1] === '#game=fractal&cut=234.1' && piece[2] > 1000, piece.join(' ').slice(0, 120));
+await page.getByRole('button', { name: 'Mend everything' }).click(); await press('Break');
 // Pick a cartridge with the mouse and play it straight away with the keyboard.
 await press('Games'); await page.getByRole('button', { name: 'Bricks', exact: true }).click(); await page.waitForTimeout(1500);
 const keysNow = () => page.evaluate(() => { const g = window as never as { chip: { ports: { key: { nets: number[] } } }; sim(): { level: Uint8Array } }; return g.chip.ports.key.nets.map((n) => (g.sim().level[n] > 127 ? 1 : 0)).join(''); });

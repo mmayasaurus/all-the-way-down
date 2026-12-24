@@ -1,9 +1,11 @@
 import type { Finder, FetSpot } from '../data/find.ts';
 import type { Chip } from '../sim/chip.ts';
+import type { Exhibit } from '../games/museum.ts';
 import type { SimFrame, ToSim } from '../sim/messages.ts';
 import { truth } from '../sim/switches.ts';
 import type { Inner } from '../world/inner.ts';
 import { apart } from './apart.ts';
+import { Museum } from './museum.ts';
 import { blockOf, withArticle, wordsFor } from './words.ts';
 
 /** The panel for breaking things, and the marks left behind. */
@@ -15,6 +17,8 @@ export interface BreakHooks {
   visit(x: number, y: number): void;
   /** where a spot on the chip is on the screen, in pixels, or undefined if out of sight */
   project(x: number, y: number): { x: number; y: number } | undefined;
+  /** put a cartridge in, let it run for a moment, and then break it */
+  stage(e: Exhibit): void;
   transistors: number;
 }
 const el = (tag: string, cls: string, html = '') => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
@@ -27,6 +31,7 @@ export class Breaker {
   private readonly mendBtn: HTMLButtonElement;
   private readonly seeBtn: HTMLButtonElement;
   private readonly lightBtn: HTMLButtonElement;
+  private readonly museum = new Museum((e) => { this.browse(false); this.hooks.stage(e); this.story.innerHTML = `<h3>${e.title}</h3><p>All is well so far. Watch.</p>`; }, () => this.browse(false));
   private readonly toll = el('p', 'toll tally');
   /** light up everything that is not as it would be in a healthy chip */
   lit = false;
@@ -48,10 +53,11 @@ export class Breaker {
     this.seeBtn = btn('Show me', () => { const w = this.wounds[this.wounds.length - 1]; if (w) hooks.visit(w.x, w.y); });
     this.mendBtn = btn('Mend everything', () => this.mend());
     this.lightBtn = btn('Light up the damage', () => { this.lit = !this.lit; this.refresh(); });
-    row.append(btn('Cut one for me', () => this.surprise()), btn('Cosmic ray', () => this.ray()), this.lightBtn, this.seeBtn, this.mendBtn);
-    this.toll.hidden = true; this.panel.append(this.story, this.toll, row); this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Break'); parent.append(this.marks, this.panel); this.refresh();
-    this.story.innerHTML = '<h3>Break something</h3><p>Go down to the transistors and tap one to cut it. Or let me choose.</p>';
+    row.append(btn('Cut one for me', () => this.surprise()), btn('Museum', () => this.browse(true)), btn('Cosmic ray', () => this.ray()), this.lightBtn, this.seeBtn, this.mendBtn);
+    this.toll.hidden = true; this.panel.append(this.story, this.toll, row, this.museum.root); this.panel.hidden = true; this.panel.setAttribute('aria-label', 'Break'); parent.append(this.marks, this.panel); this.refresh();
+    this.story.innerHTML = '<h3>Break something</h3><p>Go down to the transistors and tap one to cut it. Or let me choose. The strangest ones I have found are in the museum.</p>';
   }
+  private browse(on: boolean): void { this.panel.classList.toggle('browsing', on); this.museum.show(on); }
 
   private refresh(): void {
     this.seeBtn.hidden = !this.wounds.length; this.mendBtn.hidden = !this.wounds.length; this.lightBtn.hidden = !this.healthy;
@@ -76,18 +82,18 @@ export class Breaker {
   private seen = false; private told = 0; private calm = 0;
 
   /** Cut a transistor, or join it up again if it is already cut. */
-  toggle(f: FetSpot): void {
+  toggle(f: FetSpot, exhibit?: Exhibit): void {
     const old = this.wounds.findIndex((w) => w.inst === f.inst && w.fet === f.fet);
     if (old >= 0) { this.wounds[old].el.remove(); this.wounds.splice(old, 1); this.inner.break(f.inst, f.fet, 'ok'); this.apply(); this.story.innerHTML = '<h3>Mended</h3><p>As good as new.</p>'; return; }
     this.inner.break(f.inst, f.fet, 'cut');
     const e = el('div', 'wound', CROSS); this.marks.append(e);
-    this.wounds.push({ inst: f.inst, fet: f.fet, el: e, x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2 }); this.apply(); this.tell(f);
+    this.wounds.push({ inst: f.inst, fet: f.fet, el: e, x: (f.x0 + f.x1) / 2, y: (f.y0 + f.y1) / 2 }); this.apply(); this.tell(f, exhibit);
   }
-  private tell(f: FetSpot): void {
+  private tell(f: FetSpot, exhibit?: Exhibit): void {
     const c = this.find.chipCell(f.inst); if (!c) return;
     const type = this.chip.types[c.t], w = wordsFor(this.chip, c), [block] = blockOf(this.chip, c.m), n = this.wounds.length;
     const head = `<h3>${n === 1 ? 'One transistor cut' : `${n} transistors cut`}, ${(this.hooks.transistors - n).toLocaleString('en')} to go</h3>`;
-    let what = `<p>It was part of ${withArticle(w.name)} in ${block}. `;
+    let what = `<p${exhibit ? ' class="fine"' : ''}>${exhibit ? 'The cut is in' : 'It was part of'} ${withArticle(w.name)} in ${block}. `;
     const outPin = type.pins.findIndex(([p, d]) => d === 'o' && p in type.out), ins = type.pins.filter(([, d]) => d === 'i').length;
     if (!type.ff && outPin >= 0 && ins <= 5) {
       const good = truth(this.inner.circuit(f.inst), type, outPin), dmg = this.inner.broken.get(f.inst)!, bad = truth(this.inner.circuit(f.inst), type, outPin, (k) => dmg.get(k) ?? 'ok');
@@ -95,7 +101,7 @@ export class Breaker {
       what += wrong ? `It now gives the wrong answer for ${wrong} of its ${good.length} possible inputs.` : 'It makes no difference: another transistor covers for it.';
       what += `</p><div class="truth" role="img" aria-label="Answers before and after">${[...good].map((g, i) => `<i class="${g !== bad[i] ? 'bad' : ''}"><b>${g}</b>${bad[i] === 2 ? '?' : bad[i]}</i>`).join('')}</div>`;
     } else what += 'It can no longer be trusted to remember its bit.</p>';
-    this.story.innerHTML = head + what;
+    this.story.innerHTML = (exhibit ? `<h3>${exhibit.title}</h3><p>${exhibit.what}</p>` : head) + what;
   }
   surprise(): void {
     const pick = this.lively.length && Math.random() < 0.9 ? this.lively[Math.floor(Math.random() * this.lively.length)] : undefined;
@@ -117,10 +123,10 @@ export class Breaker {
     for (const w of this.wounds) { w.el.remove(); this.inner.break(w.inst, w.fet, 'ok'); }
     this.wounds.length = 0; this.apply(); this.story.innerHTML = '<h3>All mended</h3><p>If the game is still confused, start it again from Games. The chip is fine now, but its memory may not be.</p>';
   }
-  show(on: boolean): void { this.panel.hidden = !on; }
+  show(on: boolean): void { this.panel.hidden = !on; if (!on) this.browse(false); }
   /** What has been cut, and a way to cut it again. */
   get list(): [number, number][] { return this.wounds.map((w) => [w.inst, w.fet]); }
-  cut(inst: number, fet: number): void { const f = this.logic.includes(inst) ? this.find.fets(inst)[fet] : undefined; if (f && !this.wounds.some((w) => w.inst === inst && w.fet === fet)) this.toggle(f); }
+  cut(inst: number, fet: number, exhibit?: Exhibit): void { const f = this.logic.includes(inst) ? this.find.fets(inst)[fet] : undefined; if (f && !this.wounds.some((w) => w.inst === inst && w.fet === fet)) this.toggle(f, exhibit); }
   update(): void {
     for (const w of this.wounds) { const p = this.hooks.project(w.x, w.y); w.el.style.display = p ? '' : 'none'; if (p) w.el.style.transform = `translate(${p.x}px, ${p.y}px)`; }
   }

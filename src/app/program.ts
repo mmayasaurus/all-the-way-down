@@ -16,9 +16,9 @@ export class Program {
   cart: Cart;
   built: Compiled;
 
-  /** `source` is a program somebody shared; without one, the first cartridge goes in. */
-  constructor(source?: string) {
-    this.cart = source === undefined ? CARTS[0] : Program.own(source);
+  /** `source` is a program somebody shared; without one, a cartridge from the shelf goes in. */
+  constructor(source?: string, cart = CARTS[0]) {
+    this.cart = source === undefined ? cart : Program.own(source);
     this.built = compile(CARTS[0].source);
     try { this.built = compile(this.cart.source); } catch { /* the editor will say what is wrong with it */ }
   }

@@ -22,6 +22,9 @@ well break.
 - **Break it.** Pick *Break* and tap a transistor, or let the page choose. From then on a healthy console runs
   next to yours, and the page can light up every wire and every bit that is not as it should be. Hold `R` to
   rewind time.
+- **Visit the museum.** It is under *Break*: twenty-four consoles with one transistor cut in each. A turtle that
+  keeps getting longer, a game that spells SCORE as QAMPE, and twelve Mandelbrot sets drawn by chips that cannot
+  quite add up.
 - **Ask what happens when you press a button.** It is under *Tour*. Two identical consoles run side by
   side, somebody presses A on one of them, and only the wires that differ are lit: first one, then six,
   then, a few thousand ticks later, everything.
@@ -32,6 +35,10 @@ well break.
   it a moment later. Click a variable to fly to the memory cells that hold it.
 - **Send somebody a place.** The address bar remembers where you are and what you broke.
 - **Find the turtles.** They are on the chip, in metal.
+
+![Twenty-four small screens: garbled games in the top two rows, broken Mandelbrot sets in the bottom two](docs/museum.png)
+
+*One cut transistor each. The bottom half should be twelve copies of the same picture.*
 
 ## What is real, and what is not
 
