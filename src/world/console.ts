@@ -240,15 +240,23 @@ export class Handheld {
 
   private buttons(): void {
     const cap = (color: number) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.2 });
-    const sand = cap(0xf3e3c4), coral = cap(0xf26d5b), sun = cap(0xf7b63f);
+    const sand = cap(0xf3e3c4);
     const pad = new THREE.Group(); pad.position.set(DPAD.x, DPAD.y, Z.front + 0.4); this.group.add(pad); this.dpad = pad;
     const x = new THREE.Shape(), a = 3.9, b = 12.4, r = 1.1;
     x.moveTo(-a + r, -b); for (const [px, py] of [[a - r, -b], [a, -b + r], [a, -a], [b - r, -a], [b, -a + r], [b, a - r], [b - r, a], [a, a], [a, b - r], [a - r, b], [-a + r, b], [-a, b - r], [-a, a], [-b + r, a], [-b, a - r], [-b, -a + r], [-b + r, -a], [-a, -a], [-a, -b + r]]) x.lineTo(px, py);
     this.add(slab(x, 1.9, 0.6, 4), sand, 0, 0, 0, pad); this.add(new THREE.CylinderGeometry(8, 8, 6, 24).rotateX(Math.PI / 2), sand, 0, 0, -3.4, pad);
     const dish = this.add(new THREE.SphereGeometry(6, 32, 8, 0, Math.PI * 2, 0, 0.5), sand, 0, 0, -2.95, pad); dish.rotation.x = Math.PI / 2;
     for (let i = 0; i < 4; i++) { const o = new THREE.Object3D(); this.caps.push(o); this.capZ.push(0); }
-    const round = (mat: THREE.Material, px: number, py: number) => { const g = new THREE.Group(); g.position.set(px, py, Z.front + 0.6); this.group.add(g); this.add(new THREE.CylinderGeometry(5.9, 6, 7, 96).rotateX(Math.PI / 2), mat, 0, 0, -1.6, g); const d = this.add(new THREE.SphereGeometry(10.2, 96, 16, 0, Math.PI * 2, 0, 0.617), mat, 0, 0, -6.45, g); d.rotation.x = Math.PI / 2; this.caps.push(g); this.capZ.push(g.position.z); };
-    round(coral, BUTTONS.x + 6.6, BUTTONS.y + 4.4); round(sun, BUTTONS.x - 6.6, BUTTONS.y - 4.4);
+    const round = (color: number, letter: string, px: number, py: number) => {
+      const g = new THREE.Group(); g.position.set(px, py, Z.front + 0.6); this.group.add(g);
+      this.add(new THREE.CylinderGeometry(5.9, 6, 7, 96).rotateX(Math.PI / 2), cap(color), 0, 0, -1.6, g);
+      // The dome wears its letter: the map is laid flat across it, and only darkens the plastic.
+      const top = cap(color); top.map = canvasTexture(256, 256, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 256, 256); c.fillStyle = 'rgba(96, 24, 40, 0.42)'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 118px "Recursive Variable", sans-serif'; c.fillText(letter, 128, 136); });
+      const dome = new THREE.SphereGeometry(10.2, 96, 16, 0, Math.PI * 2, 0, 0.617).rotateX(Math.PI / 2), at = dome.getAttribute('position'), uv = dome.getAttribute('uv');
+      for (let i = 0; i < at.count; i++) uv.setXY(i, at.getX(i) / 12 + 0.5, at.getY(i) / 12 + 0.5);
+      this.add(dome, top, 0, 0, -6.45, g); this.caps.push(g); this.capZ.push(g.position.z);
+    };
+    round(0xf26d5b, 'A', BUTTONS.x + 6.6, BUTTONS.y + 4.4); round(0xf7b63f, 'B', BUTTONS.x - 6.6, BUTTONS.y - 4.4);
     for (const px of [6.5, -6.5]) { const m = this.add(slab(rounded(8.2, 3.2, 1.6), 1.2, 0.35, 3), sand, px, -57, Z.front + 0.1); this.caps.push(m); this.capZ.push(m.position.z); }
   }
 

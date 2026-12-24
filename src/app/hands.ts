@@ -16,7 +16,9 @@ export interface HandsHooks {
 }
 /** keyboard key -> bit of the console's buttons */
 const MAP: Record<string, number> = { ArrowLeft: 1, ArrowRight: 2, ArrowUp: 4, ArrowDown: 8, z: 16, x: 32, ' ': 16, Enter: 64, Shift: 128 };
-/** Keys that slide the view: right and down, in screen heights a second. */
+/** The screen says "press A", so with the whole console in view, A and B are its buttons. */
+const HOME: Record<string, number> = { a: 16, b: 32 };
+/** Keys that slide the view, once it is near enough to slide: right and down, in screen heights a second. */
 const WALK: Record<string, [number, number]> = { w: [0, 0.7], a: [0.7, 0], s: [0, -0.7], d: [-0.7, 0] };
 /** Further away than this you are turning a toy in your hands; nearer, you are sliding a map around. */
 const TOY = 0.13;
@@ -62,11 +64,10 @@ export class Hands {
     }
     return b;
   }
-  /** Slide or turn the view while W, A, S or D is held. */
+  /** Slide the view while W, A, S or D is held. */
   walk(dt: number): void {
     let x = 0, y = 0; for (const [dx, dy] of this.walking.values()) { x += dx; y += dy; }
-    if (!x && !y) return; const h = innerHeight * dt;
-    if (this.rig.dist > TOY) { this.dive.turnBy += x * dt * 1.6; this.dive.leanBy -= y * dt; } else this.dive.pan(x * h, y * h, innerHeight);
+    if ((x || y) && this.rig.dist <= TOY) this.dive.pan(x * innerHeight * dt, y * innerHeight * dt, innerHeight);
   }
   /** The console's buttons that are held down, one bit each. */
   get bits(): number { let b = this.keys | this.gamepad(); for (const v of this.pads.values()) b |= v; return b; }
@@ -118,10 +119,11 @@ export class Hands {
     if (!down) { this.walking.delete(e.code); const b = this.pressed.get(e.code); if (b === undefined) return; this.pressed.delete(e.code); if (b) this.keys &= ~b; else this.hooks.rewind(false); return; }
     if ((e.target as Element).closest?.('.cm-editor, input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
     const name = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    if (WALK[name]) { if (!this.walking.has(e.code)) { this.walking.set(e.code, WALK[name]); this.hooks.took(); } return; }
+    const home = this.rig.dist > TOY;
+    if (WALK[name] && !home) { if (!this.walking.has(e.code)) { this.walking.set(e.code, WALK[name]); this.hooks.took(); } return; }
     if (name === 'r') { if (!this.pressed.has(e.code)) { this.pressed.set(e.code, 0); this.hooks.rewind(true); } return; }
     if ((e.key === '+' || e.key === '=' || e.key === '-')) { this.hooks.took(); this.dive.zoom(e.key === '-' ? 1.6 : 0.62); this.hooks.zoomed(); }
-    const b = MAP[name]; if (!b || (e.key === ' ' || e.key === 'Enter') && (e.target as Element).closest?.('button, a')) return;
+    const b = MAP[name] ?? (home ? HOME[name] : undefined); if (!b || (e.key === ' ' || e.key === 'Enter') && (e.target as Element).closest?.('button, a')) return;
     e.preventDefault(); this.pressed.set(e.code, b); this.keys |= b;
   }
 }

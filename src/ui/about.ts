@@ -8,7 +8,7 @@ export function about(parent: HTMLElement): HTMLElement {
 <h3>And what is not?</h3>
 <p>The console and its circuit board are made up. The colours are paint. Electrons are drawn as dots, slower and far fewer than the real thing, and atoms are neater than nature. And there is probably not a console inside each one.</p>
 <h3>Keys</h3>
-<p>Arrows, <b>Z</b> and <b>X</b> play. <b>+</b> and <b>−</b> go down and up, <b>W A S D</b> look around, and holding <b>R</b> rewinds.</p>
+<p>The arrows play, with <b>Z</b> for the A button and <b>X</b> for B. <b>+</b> and <b>−</b> go down and up, <b>W A S D</b> look around once you are inside, and holding <b>R</b> rewinds.</p>
 <p class="fine">Built with the SkyWater 130 process kit, OpenRAM, LibreLane, KLayout, three.js, CodeMirror and Recursive. The pad ring follows lai3d’s suanpan. In the footsteps of Visual 6502. <a href="https://github.com/mmayasaurus/all-the-way-down" target="_blank" rel="noopener">How it was made, and all the source</a></p>`;
   parent.append(p); return p;
 }

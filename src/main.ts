@@ -171,10 +171,11 @@ async function start() {
   dive.pilot = (dt) => { if (!guide.on) return false; guide.fly(dt); return true; };
   if (linked !== undefined) setTimeout(() => hud.click('code'), 900);
   if (stage.soft) hud.hint('Your browser is drawing this without the graphics card. Switch on hardware acceleration in its settings, and it will run smoothly.', true);
-  else hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in' : 'Scroll to fall in');
+  else hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in, or press A to play' : 'Scroll to fall in, or play with the arrow keys and A');
+  let greeting = !stage.soft;
 
   // --- hands ---
-  const hands = new Hands(canvas, rig, dive, { took: halt, zoomed: () => hud.hint(undefined), rewind, tap });
+  const hands = new Hands(canvas, rig, dive, { took: halt, zoomed: () => { greeting = false; hud.hint(undefined); }, rewind, tap });
   const probe = new Probe({ chip, find, die, dive, rig, atlas, hud, hands, canvas, send });
   function tap(nx: number, ny: number) {
     if (rig.dist > 1.5e-3) { dive.zoom(0.35, nx, ny); return; }
@@ -286,7 +287,7 @@ async function start() {
   const loop = (now: number) => {
     const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if ((painted ? now > 6000 : now > 25000) && !document.hidden && sharpness.frame(real)) size();
     slide(dt); sway(now); hands.walk(dt); dive.update(dt); rig.apply(); stage.update(rig); focus();
-    const keys = guide.on ? guide.keys : hands.bits; if (keys !== sentKeys) { sentKeys = keys; send({ t: 'keys', bits: keys }); }
+    const keys = guide.on ? guide.keys : hands.bits; if (keys !== sentKeys) { sentKeys = keys; send({ t: 'keys', bits: keys }); if (keys && greeting) { greeting = false; hud.hint(undefined); } }
     const hz = pace(), inside = rig.home.s !== 1;
 
     toy.paint(level + (inside ? 1 : 0));

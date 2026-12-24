@@ -64,6 +64,7 @@ await press('Games'); await page.getByRole('button', { name: 'Bricks', exact: tr
 const keysNow = () => page.evaluate(() => { const g = window as never as { chip: { ports: { key: { nets: number[] } } }; sim(): { level: Uint8Array } }; return g.chip.ports.key.nets.map((n) => (g.sim().level[n] > 127 ? 1 : 0)).join(''); });
 await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(250); const held = await keysNow(); await page.keyboard.up('ArrowLeft'); ok('keys work after picking a cartridge', held === '10000000', held);
 await page.keyboard.down('z'); await page.keyboard.down('Shift'); await page.keyboard.up('Z'); await page.waitForTimeout(250); const shift = await keysNow(); await page.keyboard.up('Shift'); await page.waitForTimeout(250); const none = await keysNow(); ok('no key sticks', shift === '00000001' && none === '00000000', `${shift} ${none}`);
+await page.keyboard.down('a'); await page.waitForTimeout(250); const asA = await keysNow(); await page.keyboard.up('a'); await page.waitForTimeout(250); ok('A on the keyboard is A on the console', asA === '00001000', asA);
 await press('Games');
 
 // The two tours: start each, see that it is under way, and take the wheel.
