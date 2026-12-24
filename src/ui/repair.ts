@@ -39,7 +39,44 @@ const el = (tag: string, cls = '') => {
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+/** The numbers of the consoles that this visitor has mended, kept in their own browser. */
+class Ledger {
+  private readonly done = new Set<number>();
+  constructor() {
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem('mended') ?? '[]');
+      if (Array.isArray(kept)) for (const n of kept) if (Number.isInteger(n) && n > 0 && n <= JOBS.length) this.done.add(n as number);
+    } catch {
+      /* no storage, or something else is in it: start afresh */
+    }
+  }
+  add(n: number): void {
+    this.done.add(n);
+    try {
+      localStorage.setItem('mended', JSON.stringify([...this.done].sort((a, b) => a - b)));
+    } catch {
+      /* then it is only remembered until they leave */
+    }
+  }
+  get size(): number {
+    return this.done.size;
+  }
+  /** How many others are still waiting, apart from number `n`. */
+  waiting(n: number): number {
+    return JOBS.length - this.done.size - (this.done.has(n) ? 0 : 1);
+  }
+  /** The next one in line after number `n` that has not been mended; 0 if there is none. */
+  after(n: number): number {
+    for (let i = 0; i < JOBS.length; i++) {
+      const k = ((n + i) % JOBS.length) + 1;
+      if (!this.done.has(k)) return k;
+    }
+    return 0;
+  }
+}
+
 export class Repair {
+  private readonly ledger = new Ledger();
   readonly panel = el('section', 'panel breaker repair');
   private readonly story = el('div', 'story');
   private readonly verdict = el('p', 'verdict');
@@ -89,7 +126,7 @@ export class Repair {
         row.append(b);
         return b;
       };
-    btn('next', 'Next in line', () => this.take(this.left ? this.n : (this.n % JOBS.length) + 1));
+    btn('next', 'Next in line', () => this.take(this.left ? this.n : this.ledger.after(this.n) || (this.n % JOBS.length) + 1));
     btn('stop', 'Stop at the first mistake', () => {
       this.set('looking');
       hooks.freeze(true);
@@ -291,6 +328,7 @@ export class Repair {
   }
   private mend(): void {
     const { clean } = this;
+    if (!this.gaveUp) this.ledger.add(this.n); // one that they gave up on stays in line
     this.state = 'done';
     this.job = undefined;
     this.hooks.freeze(false);
@@ -311,7 +349,7 @@ export class Repair {
   private set(state: State): void {
     this.state = state;
     this.trail = -1;
-    const { job, n } = this,
+    const { job, n, ledger } = this,
       h = (title: string, text: string) => {
         this.story.innerHTML = `<h2>${title}</h2><p>${text}</p>`;
       };
@@ -320,7 +358,7 @@ export class Repair {
     if (state === 'idle')
       h(
         'The repair shop',
-        `People bring in consoles that have gone wrong. In each of them, one transistor out of ${all} is cut. Find it, and mend it.`,
+        `People bring in consoles that have gone wrong. In each of them, one transistor out of ${all} is cut. Find it, and mend it.${ledger.size ? ` You have mended ${ledger.size} of ${JOBS.length} so far.` : ''}`,
       );
     if (state === 'arriving' && job) h(`“${job.says}”`, `Console no. ${n}. It always starts well. Give it a moment.`);
     if (state === 'running' && job)
@@ -344,13 +382,22 @@ export class Repair {
         `It is ${what}. One of its transistors is cut, and that is all that was wrong.${this.clean ? ` The first mistake came ${this.ticks < 2 ? 'at once' : `${count(this.ticks, 'tick')} later`}.` : ''}`,
       );
     }
+    const waiting = ledger.waiting(n);
     if (state === 'done')
       h(
         this.gaveUp ? 'As good as new' : `Mended in ${this.score}`,
-        `Console no. ${n} is going home. ${n < JOBS.length ? `There ${JOBS.length - n === 1 ? 'is one' : `are ${JOBS.length - n}`} more in line.` : 'It was the last one. You can go home too.'}`,
+        `Console no. ${n} is going home. ${waiting ? `There ${waiting === 1 ? 'is one' : `are ${waiting}`} more in line.` : 'It was the last one. You can go home too.'}`,
       );
     this.buttons.get('next')!.textContent =
-      state !== 'idle' ? 'Next in line' : !n ? 'Take the first one' : this.left ? `Back to no. ${n}` : 'Next in line';
+      state !== 'idle'
+        ? 'Next in line'
+        : !n
+          ? ledger.size && ledger.after(0)
+            ? `Take no. ${ledger.after(0)}`
+            : 'Take the first one'
+          : this.left
+            ? `Back to no. ${n}`
+            : 'Next in line';
     this.offer();
   }
   /** Put out the buttons that make sense now. */
@@ -364,7 +411,7 @@ export class Repair {
         looking: [],
         stopped: [...(this.trail >= 0 ? ['follow'] : []), 'where', ...at, 'run', 'up'],
         found: ['mend'],
-        done: this.gaveUp ? ['next'] : ['next', 'copy'],
+        done: [...(this.ledger.waiting(this.n) ? ['next'] : []), ...(this.gaveUp ? [] : ['copy'])],
       };
     // The most likely next step comes first, and stands out. Whoever works with the keyboard is taken along.
     const main = this.buttons.get(shown[state][0]);

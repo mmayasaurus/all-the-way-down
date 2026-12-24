@@ -509,6 +509,29 @@ const cases: Record<string, () => Promise<void>> = {
     await p.waitForTimeout(200);
     const h3 = await p.evaluate(() => location.hash);
     ok('when copying fails, the address is there', h3 === '#fix=1' && (await shown(p)).includes('address bar'), h3);
+    // Whoever comes back later goes on where they were. A console that they gave up on is still in line.
+    await p.reload();
+    await p.waitForFunction(() => (window as never as W).sim?.());
+    await p.waitForTimeout(1800);
+    if (!(await p.evaluate(() => (document.querySelector('.repair') as HTMLElement).hidden))) await press(p, 'Fix');
+    await p.evaluate(() => history.replaceState(null, '', location.pathname));
+    await p.reload();
+    await p.waitForFunction(() => (window as never as W).sim?.());
+    await p.waitForTimeout(1800);
+    await press(p, 'Fix');
+    const next = await shown(p),
+      told = await p.evaluate(() => document.querySelector('.repair .story')!.textContent!);
+    await take(p, 'Take no. 2');
+    await until(p, 'running');
+    await take(p, 'Give up');
+    await take(p, 'Mend it');
+    await p.waitForTimeout(300);
+    const gone = await p.evaluate(() => `${localStorage.getItem('mended')} ${document.querySelector('.repair .story')!.textContent!}`);
+    ok(
+      'the shop remembers what was mended',
+      next === 'Take no. 2' && told.includes('mended 1 of 158') && gone.startsWith('[1]') && gone.includes('are 156 more'),
+      `${next}; ${gone}`,
+    );
     await p.close();
     // Their own game, and their own cut, come back.
     p = await open('#game=blocks');
