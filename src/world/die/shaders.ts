@@ -1,22 +1,75 @@
-/** Everything on the chip is drawn by one shader: instanced boxes that look up their wire's voltage. */
+/**
+ * Everything on the chip is drawn by one shader: instanced boxes that look up their wire's voltage.
+ * The same surface shading is used by the far-away map of the chip, so one can fade into the other.
+ */
 
-export const VERT = /* glsl */ `
+const COMMON = /* glsl */ `
 precision highp float;
 precision highp int;
 precision highp sampler2D;
+precision highp usampler2D;
+uniform sampler2D uState;      // r = voltage, g = how busy, b = highlight, a = 1
+uniform sampler2D uBits;       // the memory, one texel per bit
+uniform vec3 uTint[20];
+uniform float uGlow;
+uniform vec3 uHaze;
+
+/** A wire's state. Power rails are always on; that is not news, so they do not shout about it. */
+vec4 wireState(int net) {
+  if (net >= 131072) {
+    int b = (net - 131072) >> 1;
+    float v = texelFetch(uBits, ivec2(b & 255, b >> 8), 0).r;
+    return vec4(((net - 131072) & 1) == 1 ? 1.0 - v : v, 0.0, 0.0, 0.55);
+  }
+  if (net == 65535) return vec4(0.0);
+  if (net < 2) return vec4(float(net), 0.0, 0.0, 0.10);
+  return texelFetch(uState, ivec2(net & 511, net >> 9), 0);
+}
+
+/** A dark studio with two long soft lights, one warm and one cool. */
+vec3 studio(vec3 r) {
+  float up = r.z * 0.5 + 0.5;
+  vec3 c = mix(vec3(0.010, 0.014, 0.022), vec3(0.10, 0.13, 0.17), smoothstep(0.35, 1.0, up));
+  float a = exp(-pow((r.x * 0.8 - r.y * 0.6 + 0.42) * 3.4, 2.0)) * smoothstep(0.0, 0.5, r.z);
+  float b = exp(-pow((r.x * 0.5 + r.y * 0.86 - 0.50) * 4.2, 2.0)) * smoothstep(0.0, 0.4, r.z);
+  return c + a * vec3(0.46, 0.37, 0.28) + b * vec3(0.13, 0.25, 0.38);
+}
+
+/** Thin-film colours: silicon dioxide over metal looks like oil on water. */
+vec3 film(float thick, float cosv) {
+  float d = thick * sqrt(max(0.0, 1.0 - (1.0 - cosv * cosv) / 2.13));
+  return 0.5 + 0.5 * cos(12.566 * 1.46 * d / vec3(0.65, 0.55, 0.45));
+}
+
+vec3 surface(int layer, vec3 n, vec3 v, float z, vec4 st) {
+  vec3 base = uTint[layer];
+  vec3 r = reflect(-v, n);
+  float nv = max(dot(n, v), 0.0), fres = pow(1.0 - nv, 5.0);
+  bool metal = layer >= 9;
+  vec3 oil = film(0.35 + z * 0.00016, nv);
+  vec3 tint = base * (0.78 + 0.44 * oil);
+  vec3 c = tint * studio(r) * (metal ? 1.55 : 0.75) + fres * studio(r) * 0.25;
+  c += tint * (metal ? 0.055 : 0.13) * (0.6 + 0.4 * n.z);
+  float on = st.r * st.a, busy = st.g * st.a;
+  vec3 hot = mix(vec3(1.0, 0.22, 0.05), vec3(1.0, 0.66, 0.28), st.r);
+  c = mix(c, tint * 0.10 + hot * 0.52, on * 0.82);
+  c += hot * (on * on * 0.34 + busy * 1.15) * uGlow;
+  c = mix(c, vec3(0.35, 1.0, 0.95) * 1.5, st.b);
+  return c;
+}
+`;
+
+export const VERT = /* glsl */ `
+${COMMON}
 in vec3 corner;
 in vec3 face;
 in ivec4 rect;
 in uint info;
 uniform mat4 modelViewMatrix, projectionMatrix;
-uniform sampler2D uState;
-uniform sampler2D uBits;
 uniform float uZ[40];          // bottom and top of each layer, in units
 uniform float uShow[20];       // 0..1 how solid each layer is
-uniform float uTime;
-uniform float uHover;
-out vec3 vWorld;
 out vec3 vView;
+out float vZ;
 flat out vec3 vFace;
 flat out int vLayer;
 flat out vec4 vState;
@@ -27,24 +80,15 @@ void main() {
   int net = int(info & 0x3ffffu), layer = int((info >> 18) & 31u), cut = int((info >> 23) & 15u);
   float show = uShow[layer];
   vShow = show;
+  vState = vec4(0.0); vFace = face; vLayer = layer; vEdge = vec4(0.0); vCut = vec4(0.0); vView = vec3(0.0); vZ = 0.0;
   if (show <= 0.004) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  vec4 st;
-  if (net >= 131072) {
-    int b = (net - 131072) >> 1;
-    float v = texelFetch(uBits, ivec2(b & 255, b >> 8), 0).r;
-    if (((net - 131072) & 1) == 1) v = 1.0 - v;
-    st = vec4(v, 0.0, 0.0, 1.0);
-  } else if (net == 65535) st = vec4(0.0, 0.0, 0.0, 0.0);
-  else st = texelFetch(uState, ivec2(net & 511, net >> 9), 0);
-  vState = st;
+  vState = wireState(net);
   vec4 r = vec4(rect);
   vec2 size = r.zw - r.xy;
   vec3 p = vec3(mix(r.x, r.z, corner.x), mix(r.y, r.w, corner.y), mix(uZ[layer * 2], uZ[layer * 2 + 1], corner.z));
   vEdge = vec4(corner.xy * size, (1.0 - corner.xy) * size);
   vCut = vec4(ivec4(cut & 1, cut >> 1 & 1, cut >> 2 & 1, cut >> 3 & 1));
-  vWorld = p;
-  vFace = face;
-  vLayer = layer;
+  vZ = p.z;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   vView = mv.xyz;
   gl_Position = projectionMatrix * mv;
@@ -52,53 +96,114 @@ void main() {
 `;
 
 export const FRAG = /* glsl */ `
-precision highp float;
-precision highp int;
-in vec3 vWorld;
+${COMMON}
 in vec3 vView;
+in float vZ;
 flat in vec3 vFace;
 flat in int vLayer;
 flat in vec4 vState;
 flat in float vShow;
 in vec4 vEdge;
 flat in vec4 vCut;
-uniform mat4 modelViewMatrix;
-uniform vec3 uTint[20];
+uniform mat4 uViewRot;         // from camera space back to chip space
 uniform float uPx;             // units per pixel at the focus
-uniform float uGlow;
+uniform float uFocusZ;
 out vec4 color;
 
-float hash(vec2 p) { return fract(sin(dot(floor(p), vec2(12.9898, 78.233))) * 43758.5453); }
-
 void main() {
-  if (vShow < 0.996 && hash(gl_FragCoord.xy) > vShow) discard;
-  vec3 n = normalize(mat3(modelViewMatrix) * vFace);
-  vec3 v = normalize(-vView);
-  vec3 base = uTint[vLayer];
-
-  // A studio with one big soft window and a coloured bounce from below.
-  vec3 key = normalize(vec3(-0.45, 0.65, 0.75));
-  float diff = max(dot(n, key), 0.0);
-  vec3 r = reflect(-v, n);
-  float sky = smoothstep(-0.2, 1.0, r.y * 0.5 + r.z * 0.6);
-  float spec = pow(max(dot(r, key), 0.0), 24.0);
-  vec3 c = base * (0.16 + 0.55 * diff) + base * sky * vec3(0.42, 0.50, 0.62) + spec * vec3(0.55, 0.5, 0.45) * base * 1.6;
-
-  // A thin bright bevel along real edges.
-  if (vFace.z > 0.5) {
+  float alpha = 1.0;
+  if (vShow < 0.996) {
+    // Interleaved gradient noise, spread over the four samples of each pixel: an even, quiet dissolve.
+    float ign = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    alpha = clamp(vShow + (ign - 0.5) * 0.25, 0.0, 1.0);
+    if (alpha < 0.13) discard;
+  }
+  vec3 v = mat3(uViewRot) * normalize(-vView);
+  vec3 n = vFace;
+  if (n.z > 0.5) {
+    // Round the edges a little: real etched metal is never a perfect box.
     vec4 e = vEdge + vCut * 1e6;
-    float d = min(min(e.x, e.y), min(e.z, e.w));
-    float w = max(uPx * 1.1, 1.0);
-    c *= 1.0 + 0.55 * (1.0 - smoothstep(0.0, w, d));
-  } else c *= 0.62;
+    float w = max(uPx * 1.6, 5.0);
+    vec4 k = 1.0 - smoothstep(vec4(0.0), vec4(w), e);
+    n = normalize(vec3(k.z - k.x, k.w - k.y, 1.15));
+  }
+  vec3 c = surface(vLayer, n, v, vZ, vState);
+  // Deeper things sit in the shade of what is above them.
+  float shade = mix(0.42, 1.0, smoothstep(0.0, 1300.0, vZ + max(0.0, 900.0 - uFocusZ)));
+  c *= vFace.z > 0.5 ? shade : shade * 0.55;
+  float far = length(vView);
+  c = mix(c, uHaze, 1.0 - exp(-max(0.0, far - 1.4) * 0.16));
+  color = vec4(c, alpha);
+}
+`;
 
-  // Voltage: a wire at 1 glows like something hot, a wire at 0 stays the colour of its metal.
-  float volt = vState.r, busy = vState.g;
-  vec3 hot = mix(vec3(1.0, 0.34, 0.08), vec3(1.0, 0.78, 0.42), volt);
-  float on = volt * volt * vState.a;
-  c = mix(c, c * 0.55 + hot * 0.55, on * 0.75);
-  c += hot * (on * 0.35 + busy * 0.9) * uGlow * vState.a;
-  c = mix(c, vec3(0.25, 0.9, 1.0) * 1.6, vState.b);
-  color = vec4(c, 1.0);
+/** Pass that writes "which wire, which layer" into an integer picture of the whole chip. */
+export const ID_FRAG = /* glsl */ `
+precision highp float;
+precision highp int;
+flat in uint vInfo;
+out uvec4 id;
+void main() { id = uvec4(vInfo & 255u, (vInfo >> 8) & 255u, (vInfo >> 16) & 127u, 255u); }
+`;
+export const ID_VERT = /* glsl */ `
+precision highp float;
+precision highp int;
+in vec3 corner;
+in ivec4 rect;
+in uint info;
+uniform mat4 modelViewMatrix, projectionMatrix;
+flat out uint vInfo;
+void main() {
+  vInfo = info;
+  vec4 r = vec4(rect);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(mix(r.x, r.z, corner.x), mix(r.y, r.w, corner.y), float((info >> 18) & 31u), 1.0);
+}
+`;
+
+export const MAP_VERT = /* glsl */ `
+precision highp float;
+in vec3 position;
+in vec2 uv;
+uniform mat4 modelViewMatrix, projectionMatrix;
+out vec2 vUv;
+out vec3 vView;
+void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vView = mv.xyz; gl_Position = projectionMatrix * mv; }
+`;
+
+export const MAP_FRAG = /* glsl */ `
+${COMMON}
+in vec2 vUv;
+in vec3 vView;
+uniform usampler2D uId;
+uniform mat4 uViewRot;
+uniform float uDrawn;          // how much of the map has been painted so far
+uniform float uFrame;
+uniform float uLayerZ[20];
+uniform float uFade;
+out vec4 color;
+
+vec3 one(vec2 at, ivec2 size, vec3 v) {
+  ivec2 p = clamp(ivec2(floor(at)), ivec2(0), size - 1);
+  uvec4 t = texelFetch(uId, p, 0);
+  if (t.a == 0u) return vec3(0.030, 0.026, 0.042) + 0.05 * studio(reflect(-v, vec3(0.0, 0.0, 1.0)));
+  int info = int(t.r) | int(t.g) << 8 | int(t.b) << 16;
+  int layer = info >> 18;
+  return surface(layer, vec3(0.0, 0.0, 1.0), v, uLayerZ[layer], wireState(info & 0x3ffff)) * mix(0.5, 1.0, smoothstep(0.0, 1300.0, uLayerZ[layer]));
+}
+void main() {
+  if (uFade < 0.996 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) > uFade) discard;
+  ivec2 size = textureSize(uId, 0);
+  vec2 at = vUv * vec2(size);
+  vec2 dx = dFdx(at), dy = dFdy(at);
+  vec3 v = mat3(uViewRot) * normalize(-vView);
+  // Many wires hide under each pixel. Look at a handful of them and average.
+  float wide = max(length(dx), length(dy));
+  int n = wide < 1.2 ? 4 : wide < 6.0 ? 9 : 16;
+  vec3 c = vec3(0.0);
+  for (int i = 0; i < n; i++) {
+    vec2 j = fract(vec2(0.7548777, 0.5698403) * float(i) + 0.5) - 0.5;
+    c += one(at + dx * j.x + dy * j.y, size, v);
+  }
+  color = vec4(c / float(n), 1.0);
 }
 `;

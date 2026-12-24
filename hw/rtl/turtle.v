@@ -27,7 +27,8 @@ module turtle (
     output wire       cart_sck,
     output wire       cart_mosi,
     input  wire       cart_miso,
-    output wire       halted
+    output wire       halted,
+    output wire       heart        // a light that blinks about once a second
 );
   // Reset is released in step with the clock.
   reg [1:0] rst_sync;
@@ -67,6 +68,7 @@ module turtle (
   wire [15:0] frames, noise;
   wire        tick;
   turtle_timer u_timer (.clk(clk), .rst_n(rst_ok), .tick(tick), .frames(frames));
+  assign heart = frames[5];
 
   turtle_sound u_sound (
       .clk(clk), .rst_n(rst_ok), .we0(io_we & (reg_no == 4'd6)), .we1(io_we & (reg_no == 4'd7)),

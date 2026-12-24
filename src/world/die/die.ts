@@ -1,16 +1,17 @@
 import * as THREE from 'three';
-import { LAYERS, type Layout, type Nodes, STACK, UNIT_NM } from '../../data/layout.ts';
+import { LAYER, LAYERS, type LayerName, type Layout, type Nodes, STACK, UNIT_NM } from '../../data/layout.ts';
 import type { Rig } from '../rig.ts';
-import { FRAG, VERT } from './shaders.ts';
+import { FRAG, ID_FRAG, ID_VERT, MAP_FRAG, MAP_VERT, VERT } from './shaders.ts';
 import { GROUPS, TILE, Tiler } from './tiles.ts';
 
 const UNIT = UNIT_NM * 1e-9;
 /** Metal is seen as metal: each layer has its own cast so the stack can be read. */
-const TINT: Record<string, number> = {
-  nwell: 0x2a3350, nsd: 0x3f7a5c, psd: 0xa8704a, ntap: 0x5a6b78, ptap: 0x5a6b78, ngate: 0x6fe0b0, pgate: 0xffb27a, poly: 0xb0446a,
-  licon: 0x8d93a8, li1: 0x7d7fa8, mcon: 0x9aa3b8, met1: 0x4f8fa8, via: 0x9aa3b8, met2: 0xa86a86, via2: 0x9aa3b8, met3: 0x5f9a7c,
-  via3: 0x9aa3b8, met4: 0xb08a52, via4: 0x9aa3b8, met5: 0xb9b3c4,
+const TINT: Record<LayerName, number> = {
+  nwell: 0x2b3866, nsd: 0x2f9c74, psd: 0xc07a45, ntap: 0x53687c, ptap: 0x53687c, ngate: 0x55d8a4, pgate: 0xf0a060, poly: 0xc23a63,
+  licon: 0x9fa6c0, li1: 0x7f83c4, mcon: 0xa6b0c8, met1: 0x3f9dc4, via: 0xa6b0c8, met2: 0xc46a94, via2: 0xa6b0c8, met3: 0x4fb58a,
+  via3: 0xa6b0c8, met4: 0xd09a4a, via4: 0xa6b0c8, met5: 0xc9c2da,
 };
+const MAP_W = 4096;
 
 function box(): THREE.InstancedBufferGeometry {
   // Top first, so that far away we can draw just the lid.
@@ -30,6 +31,8 @@ function box(): THREE.InstancedBufferGeometry {
   return g;
 }
 
+const ease = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
 interface Built { meshes: (THREE.Mesh | undefined)[]; used: number; rects: number; }
 
 export class Die {
@@ -41,6 +44,14 @@ export class Die {
   private readonly tiles = new Map<number, Built>();
   private readonly base = box();
   private readonly material: THREE.RawShaderMaterial;
+  private readonly mapMaterial: THREE.RawShaderMaterial;
+  private readonly idMaterial: THREE.RawShaderMaterial;
+  private readonly map: THREE.Mesh;
+  private readonly mapTarget: THREE.WebGLRenderTarget;
+  private readonly mapScene = new THREE.Scene();
+  private readonly mapCam: THREE.OrthographicCamera;
+  private mapNext = 0;
+  private readonly mapOrder: number[];
   private readonly stateData: Uint8Array;
   readonly stateTex: THREE.DataTexture;
   readonly bitTex: THREE.DataTexture;
@@ -61,10 +72,42 @@ export class Die {
     for (const l of LAYERS) { const [b, t] = STACK[l]; z.push((b * 1000) / UNIT_NM, ((b + t) * 1000) / UNIT_NM); tint.push(new THREE.Color(TINT[l])); }
     this.u = {
       uState: { value: this.stateTex }, uBits: { value: this.bitTex }, uZ: { value: z }, uShow: { value: new Array<number>(20).fill(1) },
-      uTint: { value: tint }, uPx: { value: 1 }, uGlow: { value: 1 }, uTime: { value: 0 }, uHover: { value: -1 },
+      uTint: { value: tint }, uPx: { value: 1 }, uGlow: { value: 1 }, uHaze: { value: new THREE.Color(0x070a10) }, uViewRot: { value: new THREE.Matrix4() },
+      uFocusZ: { value: 0 }, uLayerZ: { value: LAYERS.map((_, i) => z[i * 2 + 1]) }, uFade: { value: 1 }, uId: { value: null },
     };
-    this.material = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: this.u });
+    const make = (vertexShader: string, fragmentShader: string) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: this.u });
+    this.material = make(VERT, FRAG); this.material.alphaToCoverage = true; this.mapMaterial = make(MAP_VERT, MAP_FRAG); this.idMaterial = make(ID_VERT, ID_FRAG);
+
+    // A picture of the whole chip in which each texel says which wire is on top there. Painting it takes
+    // a while, so it is done a few tiles at a time, middle first.
+    const mh = Math.round((MAP_W * layout.h) / layout.w);
+    this.mapTarget = new THREE.WebGLRenderTarget(MAP_W, mh, { format: THREE.RGBAIntegerFormat, type: THREE.UnsignedByteType, internalFormat: 'RGBA8UI', minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+    this.u.uId.value = this.mapTarget.texture;
+    this.mapCam = new THREE.OrthographicCamera(0, layout.w, layout.h, 0, -100, 100); this.mapCam.position.z = 50;
+    const T = this.tiler, mx = T.nx / 2 - 0.5, my = T.ny / 2 - 0.5;
+    this.mapOrder = Array.from({ length: T.nx * T.ny }, (_, i) => i).sort((a, b) => Math.hypot((a % T.nx) - mx, Math.floor(a / T.nx) - my) - Math.hypot((b % T.nx) - mx, Math.floor(b / T.nx) - my));
+    const plane = new THREE.PlaneGeometry(layout.w, layout.h); plane.translate(layout.w / 2, layout.h / 2, -30);
+    this.map = new THREE.Mesh(plane, this.mapMaterial); this.map.frustumCulled = false; this.map.renderOrder = 10;
+    this.group.add(this.map);
   }
+
+  /** Paint a little more of the far-away map. Call once per frame until it returns true. */
+  paintMap(renderer: THREE.WebGLRenderer, budgetMs: number): boolean {
+    if (this.mapNext >= this.mapOrder.length) return true;
+    const t0 = performance.now(), old = renderer.getRenderTarget(), auto = renderer.autoClear;
+    renderer.setRenderTarget(this.mapTarget); renderer.autoClear = false;
+    if (!this.mapNext) renderer.clear();
+    while (this.mapNext < this.mapOrder.length && performance.now() - t0 < budgetMs) {
+      const i = this.mapOrder[this.mapNext++], x = i % this.tiler.nx, y = Math.floor(i / this.tiler.nx);
+      const meshes = this.build(x, y, this.idMaterial, true).meshes.filter((m) => m !== undefined);
+      if (!meshes.length) continue;
+      this.mapScene.add(...meshes); renderer.render(this.mapScene, this.mapCam);
+      for (const m of meshes) { this.mapScene.remove(m); m.geometry.dispose(); }
+    }
+    renderer.setRenderTarget(old); renderer.autoClear = auto;
+    return this.mapNext >= this.mapOrder.length;
+  }
+  get mapDone(): number { return this.mapNext / this.mapOrder.length; }
 
   /** New voltages from the simulation. */
   setState(level: Uint8Array, busy: Uint8Array, ram: Uint8Array): void {
@@ -80,7 +123,13 @@ export class Die {
     this.frame++;
     const x0 = this.centre.x - (this.layout.w / 2) * UNIT, y0 = this.centre.y - (this.layout.h / 2) * UNIT, z0 = this.centre.z;
     rig.place(this.group, x0, y0, z0, UNIT);
-    (this.u.uPx as THREE.IUniform<number>).value = rig.pixel(height) / UNIT;
+    this.u.uPx.value = rig.pixel(height) / UNIT;
+    (this.u.uViewRot.value as THREE.Matrix4).extractRotation(rig.camera.matrixWorld);
+    this.peel(rig);
+    this.u.uFocusZ.value = (rig.target.z - z0) / UNIT;
+    // Far away the map is enough; close up it only fills in for tiles that are still being built.
+    const near = rig.dist < 0.9e-3;
+    this.map.visible = rig.dist > 25e-6;
 
     // Which patch of the chip can we see?
     let ax = Infinity, ay = Infinity, bx = -Infinity, by = -Infinity;
@@ -94,7 +143,7 @@ export class Die {
     for (const b of this.tiles.values()) for (const m of b.meshes) if (m) m.visible = false;
     const want: [d: number, x: number, y: number][] = [];
     const cx = (rig.target.x - x0) / span - 0.5, cy = (rig.target.y - y0) / span - 0.5;
-    for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) want.push([Math.hypot(x - cx, y - cy), x, y]);
+    if (near) for (let y = ty0; y <= ty1; y++) for (let x = tx0; x <= tx1; x++) want.push([Math.hypot(x - cx, y - cy), x, y]);
     want.sort((a, b) => a[0] - b[0]);
     const show = this.u.uShow.value as number[], on = [show.slice(0, 9), show.slice(9, 13), show.slice(13)].map((s) => s.some((v) => v > 0.004));
     const lids = rig.dist > 60e-6, t0 = performance.now();
@@ -114,7 +163,21 @@ export class Die {
     this.evict();
   }
 
+  /** Upper layers dissolve as the camera sinks towards them, so there is always a way further down. */
+  private peel(rig: Rig): void {
+    const show = this.u.uShow.value as number[], d = rig.dist * 1e6;
+    const gone: [LayerName[], number, number][] = [
+      [['met5', 'via4'], 45, 70], [['met4', 'via3'], 26, 42], [['met3', 'via2'], 15, 24], [['met2', 'via'], 8, 13], [['met1', 'mcon'], 4.2, 7], [['li1'], 1.6, 2.6], [['licon'], 0.9, 1.4]];
+    show.fill(1);
+    for (const [ls, a, b] of gone) for (const l of ls) show[LAYER[l]] = ease(a, b, d);
+  }
+
   private make(x: number, y: number): Built {
+    const b = this.build(x, y, this.material, false);
+    for (const m of b.meshes) if (m) this.group.add(m);
+    return b;
+  }
+  private build(x: number, y: number, material: THREE.Material, lids: boolean): Built {
     const t = this.tiler.build(x, y);
     let rects = 0;
     const meshes = t.rects.map((r, g) => {
@@ -124,9 +187,9 @@ export class Die {
       const a = new THREE.InstancedBufferAttribute(r, 4); a.gpuType = THREE.IntType; geo.setAttribute('rect', a);
       geo.setAttribute('info', new THREE.InstancedBufferAttribute(t.info[g], 1));
       geo.instanceCount = t.info[g].length; rects += geo.instanceCount;
-      const m = new THREE.Mesh(geo, this.material);
+      if (lids) geo.setDrawRange(0, 6);
+      const m = new THREE.Mesh(geo, material);
       m.position.set(x * TILE, y * TILE, 0); m.frustumCulled = false; m.renderOrder = GROUPS - g;
-      this.group.add(m);
       return m;
     });
     return { meshes, used: this.frame, rects };

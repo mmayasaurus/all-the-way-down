@@ -1,0 +1,89 @@
+# The whole chip: Turtle, its memory and a ring of forty pads. LibreLane "Chip" flow, sky130A.
+# Run hw/pads/prep.sh first: it collects the pad cells from the kit. The ring's settings follow
+# github.com/lai3d/suanpan (Apache-2.0), where the reasons for most of them are explained.
+meta:
+  version: 2
+  flow: Chip
+
+DESIGN_NAME: turtle_chip
+VERILOG_FILES: [dir::../pads/turtle_chip.v, dir::../rtl/turtle*.v]
+CLOCK_PORT: clk_pad
+CLOCK_PERIOD: 80
+PNR_SDC_FILE: dir::../pads/turtle_chip.sdc
+SIGNOFF_SDC_FILE: dir::../pads/turtle_chip.sdc
+RUN_LINTER: false
+VDD_NETS: [vccd1]
+GND_NETS: [vssd1]
+VERILOG_POWER_DEFINE: USE_POWER_PINS_NEVER
+SYNTH_HIERARCHY_MODE: deferred_flatten
+PRIMARY_GDSII_STREAMOUT_TOOL: klayout
+MAGIC_DRC_USE_GDS: false
+PL_RESIZER_HOLD_SLACK_MARGIN: 0.3
+GRT_RESIZER_HOLD_SLACK_MARGIN: 0.3
+RUN_POST_GRT_RESIZER_TIMING: true
+FP_MACRO_HORIZONTAL_HALO: 41
+
+FP_SIZING: absolute
+DIE_AREA: [0, 0, 2070, 1705]
+CORE_AREA: [276.0, 282.88, 1794.0, 1419.84]
+PL_TARGET_DENSITY_PCT: 55
+
+MACROS:
+  sky130_sram_2kbyte_1rw1r_32x512_8:
+    instances:
+      u.u_ram.bank0: { location: [318.08, 331.84], orientation: N }
+      u.u_ram.bank1: { location: [1074.98, 331.84], orientation: N }
+      u.u_ram.bank2: { location: [318.08, 955.30], orientation: N }
+      u.u_ram.bank3: { location: [1074.98, 955.30], orientation: N }
+    gds: ["pdk_dir::libs.ref/sky130_sram_macros/gds/sky130_sram_2kbyte_1rw1r_32x512_8.gds"]
+    lef: ["pdk_dir::libs.ref/sky130_sram_macros/lef/sky130_sram_2kbyte_1rw1r_32x512_8.lef"]
+    vh: ["dir::../rtl/blackbox/sky130_sram_2kbyte_1rw1r_32x512_8.v"]
+    spice: ["pdk_dir::libs.ref/sky130_sram_macros/spice/sky130_sram_2kbyte_1rw1r_32x512_8.spice"]
+    lib:
+      "*": ["pdk_dir::libs.ref/sky130_sram_macros/lib/sky130_sram_2kbyte_1rw1r_32x512_8_TT_1p8V_25C.lib"]
+PDN_MACRO_CONNECTIONS: ["u.u_ram.* vccd1 vssd1 vccd1 vssd1"]
+
+# --- power: a wide ring round the core, fed by the pads, joined to the grid ---
+PDN_CFG: dir::../pads/pdn_cfg.tcl
+PDN_CORE_RING: true
+PDN_CORE_RING_CONNECT_TO_PADS: true
+PDN_CORE_RING_VWIDTH: 10
+PDN_CORE_RING_HWIDTH: 10
+# The stripes are laid out so that one of them meets the middle of every core power pad.
+PDN_VPITCH: 153.6
+PDN_VOFFSET: 67.80
+PDN_HPITCH: 128
+PDN_HOFFSET: 121.62
+
+# --- the ring: "<instance> <um along the side>" ---
+PAD_CFG: dir::../pads/pad_cfg.tcl
+PAD_SOUTH: [io_cart_cs_n 303.8, io_cart_sck 457.4, pwr_vccd_s 613.5, io_cart_mosi 764.6, io_cart_miso 918.2, conn_s 1025.0, io_clk 1071.8, io_rst_n 1225.4, pwr_vssd_s 1384.8, pwr_vdda_s 1535.1, pwr_vssa_s 1688.7]
+PAD_EAST: [io_audio0 236.5, io_audio1 364.5, pwr_vccd_e 495.0, pwr_vddio_e 623.0, pwr_vssio_e 751.0, conn_e 842.0, io_heart 876.5, io_halted 1004.5, pwr_vssd_e 1138.3, io_lcd_d7 1260.5, io_lcd_d6 1388.5]
+PAD_NORTH: [io_lcd_op0 303.8, io_lcd_op1 457.4, pwr_vccd_n 613.5, io_lcd_d0 764.6, io_lcd_d1 918.2, conn_n 1025.0, io_lcd_d2 1071.8, io_lcd_d3 1225.4, pwr_vssd_n 1384.8, io_lcd_d4 1532.6, io_lcd_d5 1686.2]
+PAD_WEST: [io_key0 236.5, io_key1 364.5, io_key2 492.5, io_key3 620.5, pwr_vddio_w 751.0, conn_w 842.0, pwr_vssio_w 879.0, io_key4 1004.5, io_key5 1132.5, io_key6 1260.5, io_key7 1388.5]
+PAD_LEFS: [dir::../pads/gen/sky130_ef_io.lef, "pdk_dir::libs.ref/sky130_fd_io/lef/sky130_fd_io.lef"]
+PAD_GDS: [dir::../pads/gen/pads.gds]
+PAD_VERILOG_MODELS: [dir::../pads/gen/pads_bb.v]
+PAD_LIBS:
+  "*_tt_025C_1v80": ["pdk_dir::libs.ref/sky130_fd_io/lib/sky130_ef_io__gpiov2_pad_wrapped_tt_tt_025C_1v80_3v30.lib", dir::../pads/pads_supply.lib]
+  "*_ss_100C_1v60": ["pdk_dir::libs.ref/sky130_fd_io/lib/sky130_ef_io__gpiov2_pad_wrapped_ss_ss_100C_1v60_3v00.lib", dir::../pads/pads_supply.lib]
+  "*_ff_n40C_1v95": ["pdk_dir::libs.ref/sky130_fd_io/lib/sky130_ef_io__gpiov2_pad_wrapped_ff_ff_n40C_1v95_5v50.lib", dir::../pads/pads_supply.lib]
+PAD_CORNER: [sky130_ef_io__corner_pad]
+PAD_FILLERS: [sky130_ef_io__com_bus_slice_20um, sky130_ef_io__com_bus_slice_10um, sky130_ef_io__com_bus_slice_5um, sky130_ef_io__com_bus_slice_1um]
+PAD_SITE_NAME: IOSITE
+PAD_CORNER_SITE_NAME: IOCORNER
+PAD_FAKE_SITES:
+  IOSITE: [1, 200]
+  IOCORNER: [200, 204]
+PAD_PLACE_IO_TERMINALS:
+  - sky130_ef_io__gpiov2_pad_wrapped/PAD
+  - sky130_ef_io__vccd_lvc_clamped_pad/VCCD_PAD
+  - sky130_ef_io__vssd_lvc_clamped_pad/VSSD_PAD
+  - sky130_ef_io__vddio_hvc_clamped_pad/VDDIO_PAD
+  - sky130_ef_io__vssio_hvc_clamped_pad/VSSIO_PAD
+  - sky130_ef_io__vdda_hvc_clamped_pad/VDDA_PAD
+  - sky130_ef_io__vssa_hvc_clamped_pad/VSSA_PAD
+# Nothing may be put between a bond pad and its pad cell, or on the nets a pad ties its own enables with.
+DESIGN_REPAIR_BUFFER_INPUT_PORTS: false
+DESIGN_REPAIR_BUFFER_OUTPUT_PORTS: false
+RSZ_DONT_TOUCH_RX: "^io_[a-z_0-9]+_(hi|lo)$|_pad$"

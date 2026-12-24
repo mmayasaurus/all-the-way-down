@@ -1,0 +1,92 @@
+import { STACK } from '../data/layout.ts';
+import { BUTTONS, DIE, MM, PCB, SCREEN, Z } from './places.ts';
+import type { Rig } from './rig.ts';
+
+/** Moving around: scroll or pinch to sink towards whatever is under the pointer, drag to slide, twist to turn. */
+
+export const MIN_DIST = 0.9e-9, MAX_DIST = 0.62;
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Values that change with depth, given as [distance in metres, value] pairs. */
+export function along(d: number, pts: readonly (readonly [number, number])[]): number {
+  const x = Math.log10(d);
+  for (let i = 1; i < pts.length; i++) {
+    const a = Math.log10(pts[i - 1][0]), b = Math.log10(pts[i][0]);
+    if (x <= b) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return lerp(pts[i - 1][1], pts[i][1], t * t * (3 - 2 * t)); }
+  }
+  return pts[pts.length - 1][1];
+}
+/** How far the camera leans back at each depth. */
+export const LEAN = [[1e-9, 0.5], [2e-8, 0.75], [1e-6, 0.95], [1e-5, 0.85], [1e-4, 0.72], [6e-4, 0.62], [3e-3, 0.42], [2e-2, 0.2], [0.15, 0.3], [0.45, 0.42]] as const;
+
+const um = 1e-6;
+/** The height inside the chip that we are heading for: wires first, then the transistors underneath. */
+const FOCUS = [[1e-9, STACK.nsd[0] + 0.1], [6e-7, 0.33], [2.5e-6, 0.5], [8e-6, 1.4], [2e-5, 2.4], [4e-5, 4], [9e-5, 5.4]] as const;
+
+export class Dive {
+  private readonly rig: Rig;
+  /** where the zoom is heading; the camera eases after it */
+  goal = 0.42;
+  leanBy = 0;
+  turnBy = 0;
+  private vx = 0;
+  private vy = 0;
+  private anchor: { nx: number; ny: number } | undefined;
+  /** size of the die in metres, so we do not wander off it */
+  private readonly half: [number, number];
+
+  constructor(rig: Rig, dieW: number, dieH: number) { this.rig = rig; this.half = [dieW / 2, dieH / 2]; rig.dist = this.goal; }
+
+  /** What solid thing is under this screen point? */
+  under(nx: number, ny: number): { x: number; y: number; z: number } {
+    const { rig } = this, d = rig.dist, inSquare = (h: { x: number; y: number }, cx: number, cy: number, r: number) => Math.abs(h.x - cx) < r && Math.abs(h.y - cy) < r;
+    if (d < 2e-3) { const z = DIE.z + this.dieFocus(d); const h = rig.hit(nx, ny, z) ?? rig.target; return { x: h.x, y: h.y, z }; }
+    const front = rig.hit(nx, ny, Z.front * MM);
+    if (d > 0.045 && front && inSquare(front, BUTTONS.x * MM, BUTTONS.y * MM, 13 * MM)) return { ...front, z: Z.front * MM };
+    const s = rig.hit(nx, ny, Z.screen * MM);
+    if (s && inSquare(s, SCREEN.x * MM, SCREEN.y * MM, (SCREEN.size / 2) * MM)) return { ...s, z: Z.screen * MM };
+    const w = rig.hit(nx, ny, DIE.z);
+    if (w && Math.hypot(w.x - DIE.x, w.y - DIE.y) < 4.6 * MM) return { ...w, z: DIE.z };
+    const p = rig.hit(nx, ny, Z.chipTop * MM);
+    if (p && inSquare(p, PCB.chip[0] * MM, PCB.chip[1] * MM, 12 * MM)) return { ...p, z: Z.chipTop * MM };
+    const b = rig.hit(nx, ny, Z.boardTop * MM) ?? rig.target;
+    return { x: b.x, y: b.y, z: Z.boardTop * MM };
+  }
+  dieFocus(d: number): number { return along(d, FOCUS) * um; }
+  get onDie(): boolean { const { target: t } = this.rig; return Math.abs(t.x - DIE.x) < this.half[0] * 1.02 && Math.abs(t.y - DIE.y) < this.half[1] * 1.02; }
+
+  zoom(factor: number, nx: number, ny: number): void {
+    this.goal = Math.min(MAX_DIST, Math.max(MIN_DIST, this.goal * factor));
+    this.anchor = { nx, ny };
+  }
+  pan(dx: number, dy: number, height: number): void {
+    const k = this.rig.pixel(height), c = Math.cos(this.rig.yaw), s = Math.sin(this.rig.yaw), y = dy / Math.max(0.35, Math.cos(this.rig.pitch));
+    this.vx = 0; this.vy = 0;
+    this.move(-(dx * c - y * s) * k, (dx * s + y * c) * k);
+  }
+  fling(dx: number, dy: number, height: number): void { const k = this.rig.pixel(height), c = Math.cos(this.rig.yaw), s = Math.sin(this.rig.yaw), y = dy / Math.max(0.35, Math.cos(this.rig.pitch)); this.vx = -(dx * c - y * s) * k; this.vy = (dx * s + y * c) * k; }
+  private move(x: number, y: number) { this.rig.target.x += x; this.rig.target.y += y; }
+
+  update(dt: number): void {
+    const { rig } = this, old = rig.dist, k = 1 - Math.exp(-dt * 9);
+    const next = Math.exp(lerp(Math.log(old), Math.log(this.goal), k));
+    if (Math.abs(next / old - 1) > 1e-5) {
+      const f = next / old, a = this.anchor ?? { nx: 0, ny: 0 }, h = this.under(a.nx, a.ny);
+      if (f < 1) { rig.target.x += (h.x - rig.target.x) * (1 - f); rig.target.y += (h.y - rig.target.y) * (1 - f); rig.target.z += (h.z - rig.target.z) * (1 - f); }
+      else {
+        // Coming back up, drift towards the middle of whatever contains us.
+        const pull = Math.min(1, (f - 1) * (next > 0.03 ? 1.6 : 0.35)), cx = next > 0.03 ? 0 : DIE.x, cy = next > 0.03 ? 0 : DIE.y;
+        if (next > 1.2e-3 && (next > 0.03 || this.onDie)) { rig.target.x += (cx - rig.target.x) * pull; rig.target.y += (cy - rig.target.y) * pull; }
+        rig.target.z += ((next > 0.05 ? 0 : h.z) - rig.target.z) * Math.min(1, (f - 1) * 2);
+      }
+      rig.dist = next;
+    }
+    if (rig.dist < 1.2e-3) { const z = DIE.z + this.dieFocus(rig.dist); rig.target.z += (z - rig.target.z) * Math.min(1, dt * 10); }
+    if (Math.abs(this.vx) + Math.abs(this.vy) > rig.dist * 1e-5) { this.move(this.vx, this.vy); const e = Math.exp(-dt * 5); this.vx *= e; this.vy *= e; }
+    // Keep hold of something.
+    const lim = rig.dist > 0.03 ? 0.1 : rig.dist > 1.2e-3 ? 0.08 : 0, t = rig.target;
+    if (lim) { t.x = Math.min(lim, Math.max(-lim, t.x)); t.y = Math.min(lim, Math.max(-lim, t.y)); }
+    else if (this.onDie || rig.dist < 6e-4) { t.x = Math.min(DIE.x + this.half[0], Math.max(DIE.x - this.half[0], t.x)); t.y = Math.min(DIE.y + this.half[1], Math.max(DIE.y - this.half[1], t.y)); }
+    rig.pitch = Math.min(1.35, Math.max(-0.2, along(rig.dist, LEAN) + this.leanBy)); rig.yaw = this.turnBy;
+  }
+}
