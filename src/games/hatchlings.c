@@ -69,7 +69,7 @@ int main() {
     int tx = bodyx[len - 1], ty = bodyy[len - 1];
     for (int i = len; i > 0; i--) { bodyx[i] = bodyx[i - 1]; bodyy[i] = bodyy[i - 1]; }
     if (what == 2) {
-      len++; score++; bar(); if (playing) note(0, 0x50 + min(11, score & 15));
+      len++; score++; bar(); note(0, 0x50 + min(11, score & 15));
       grid[ny * 16 + nx] = 0;
       egg(); if (score % 3 == 0) crab();
     } else { grid[ty * 16 + tx] = 0; cell(tx, ty); }

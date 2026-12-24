@@ -143,8 +143,7 @@ int main() {
     if (playing && (depth & 15) < v) { rect(0, 1, 32, 8, NIGHT); number(26, 1, depth >> 3, WHITE); }
     if ((depth & 127) < v) palette(WATER, SEA[min(11, depth >> 8)]);
     if (buzz) { if (!--buzz) tone(1, 0); }
-    if (playing) { if (tick & 4) tone(0, 0); else note(0, TUNE[tick >> 3 & 31]); }
-    else tone(0, 0);
+    if (tick & 4) tone(0, 0); else note(0, TUNE[tick >> 3 & 31]);
     if (!lives) {
       tone(0, 0); tone(1, 0);
       if (playing) {

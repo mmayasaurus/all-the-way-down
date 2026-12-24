@@ -5,6 +5,7 @@ import { type Chip, drivers } from '../sim/chip.ts';
 import type { SimFrame } from '../sim/messages.ts';
 import type { Words } from '../ui/hud.ts';
 import { type Dive, SHRINK } from './dive.ts';
+import { Journey } from './journey.ts';
 import { DIE, MM, PCB, SCREEN, Z } from './places.ts';
 import type { Rig } from './rig.ts';
 
@@ -13,24 +14,14 @@ import type { Rig } from './rig.ts';
  * worked out from the real wiring, from the dot to the wire, the pad, the flip-flop and the transistor.
  */
 
-interface Stop { /** seconds from the start */ t: number; x: number; y: number; z: number; d: number; turn?: number; lean?: number; say?: Words; }
-
-const smooth = (t: number) => t * t * (3 - 2 * t);
 const NAMES: [string, number, number, number][] = [['black', 0, 0, 0], ['white', 255, 255, 255], ['red', 230, 50, 60], ['green', 80, 200, 80], ['blue', 40, 80, 200], ['yellow', 250, 225, 70], ['orange', 250, 150, 40], ['pink', 250, 130, 180], ['light blue', 60, 180, 230], ['brown', 130, 80, 50], ['grey', 150, 150, 150], ['purple', 120, 100, 170]];
 
-export class Tour {
-  private readonly stops: Stop[] = [];
-  private t = 0;
-  private words: Words | undefined;
-  on = false;
-  onEnd: (() => void) | undefined;
-  private readonly rig: Rig;
-  private readonly dive: Dive;
+export class Tour extends Journey {
   private readonly chip: Chip;
   private readonly layout: Layout;
   private readonly find: Finder;
 
-  constructor(rig: Rig, dive: Dive, chip: Chip, layout: Layout, find: Finder) { this.rig = rig; this.dive = dive; this.chip = chip; this.layout = layout; this.find = find; }
+  constructor(rig: Rig, dive: Dive, chip: Chip, layout: Layout, find: Finder) { super(rig, dive); this.chip = chip; this.layout = layout; this.find = find; }
 
   /** The transistor that this whole trip leads to, in layout units: it drives a wire to the screen. */
   target(): { net: number; x: number; y: number; cell: [number, number]; pad: { x: number; y: number } } | undefined {
@@ -59,9 +50,8 @@ export class Tour {
     const lights = ['red', 'green', 'blue'].filter((_, i) => rgb[i] > 90), lit = lights.length === 3 ? 'All three are on' : lights.length ? `${lights.join(' and ')} ${lights.length > 1 ? 'are' : 'is'} on` : 'None of them is on';
     const P = SCREEN.size * MM / 128, px = SCREEN.x * MM + ((best & 127) - 63.5) * P, py = SCREEN.y * MM + (63.5 - (best >> 7)) * P, zs = Z.screen * MM;
     const U = UNIT_NM * 1e-9, L = this.layout, on = (x: number, y: number) => ({ x: DIE.x + (x - L.w / 2) * U, y: DIE.y + (y - L.h / 2) * U });
-    const zd = (d: number) => DIE.z + this.dive.dieFocus(d), s = this.stops; s.length = 0; this.t = 0;
-    const add = (dt: number, x: number, y: number, z: number, d: number, say?: Words, turn = 0, lean = 0) => { s.push({ t: (s[s.length - 1]?.t ?? 0) + dt, x, y, z, d, turn, lean, say }); };
-    add(0, this.rig.target.x, this.rig.target.y, this.rig.target.z, this.rig.dist);
+    const zd = (d: number) => DIE.z + this.dive.dieFocus(d); this.begin();
+    const add = (dt: number, x: number, y: number, z: number, d: number, say?: Words, turn = 0, lean = 0) => this.add(dt, x, y, z, d, { say, turn, lean });
     add(2.2, 0, 0, 0, 0.42, { title: `Why is this dot ${name}?`, body: 'Pick one dot on the screen. We are going to follow it down until there is nothing left to follow.' });
     add(2.6, px * 0.6, py * 0.7, 0, 0.3);
     add(3.6, px, py, zs, 0.011, { title: 'One dot is three lights', body: `Red, green and blue. ${lit[0].toUpperCase() + lit.slice(1)}, and from up there that looks ${name}.` });
@@ -88,27 +78,11 @@ export class Tour {
     add(4.0, NaN, NaN, NaN, 2.1e-9, { title: 'One atom is different', body: 'It was put there on purpose. A sprinkling of the wrong atoms is what makes silicon do as it is told. But look closer.' });
     add(3.0, NaN, NaN, NaN, 1.7e-9);
     add(3.6, NaN, NaN, NaN, 0.42e-9, { title: 'All the way down', body: 'That is the end of the tour. It is also the beginning.' });
-    this.on = true; this.words = undefined; return true;
+    this.on = true; return true;
   }
-  stop(): void { if (!this.on) return; this.on = false; this.dive.goal = this.rig.dist; this.dive.turnBy = 0; this.dive.leanBy = 0; this.onEnd?.(); }
-  get saying(): Words | undefined { return this.on ? this.words : undefined; }
-
-  /** Drives the camera; called by `Dive` in place of the visitor's hands. */
-  fly(dt: number): void {
-    const s = this.stops, { rig, dive } = this; this.t += dt;
-    let i = 0; while (i < s.length - 2 && this.t > s[i + 1].t) i++;
-    const a = s[i], b = s[i + 1], u = Math.min(1, Math.max(0, (this.t - a.t) / (b.t - a.t))), k = smooth(u);
-    for (const q of [a, b]) if (q.say) this.words = q.say;
-    if (!b.say && !a.say) for (let j = i; j >= 0; j--) if (s[j].say) { this.words = s[j].say; break; }
-    if (this.t >= s[s.length - 1].t) {
-      // Out of the last atom and into the next console.
-      const site = dive.site, t = rig.target; t.x = (t.x - site.x) / SHRINK; t.y = (t.y - site.y) / SHRINK; t.z = (t.z - site.z) / SHRINK; rig.dist /= SHRINK; dive.goal = 0.42; dive.looped?.(1); this.on = false; dive.turnBy = 0; this.onEnd?.(); return;
-    }
-    const d = Math.exp(Math.log(a.d) + (Math.log(b.d) - Math.log(a.d)) * k), site = dive.site;
-    const A = Number.isNaN(a.x) ? site : a, B = Number.isNaN(b.x) ? site : b;
-    // When the zoom changes a lot, sideways movement has to happen while we are still far away from it.
-    const r = b.d / a.d, m = Math.abs(Math.log(r)) < 0.02 ? k : (d / a.d - 1) / (r - 1);
-    rig.target.x = A.x + (B.x - A.x) * m; rig.target.y = A.y + (B.y - A.y) * m; rig.target.z = A.z + (B.z - A.z) * m;
-    rig.dist = d; dive.goal = d; dive.turnBy = (a.turn ?? 0) + ((b.turn ?? 0) - (a.turn ?? 0)) * k; dive.leanBy = (a.lean ?? 0) + ((b.lean ?? 0) - (a.lean ?? 0)) * k;
+  /** Out of the last atom and into the next console. */
+  protected arrive(): void {
+    const { site } = this.dive, { target: t } = this.rig; t.x = (t.x - site.x) / SHRINK; t.y = (t.y - site.y) / SHRINK; t.z = (t.z - site.z) / SHRINK;
+    this.rig.dist /= SHRINK; this.dive.goal = 0.42; this.dive.looped?.(1);
   }
 }

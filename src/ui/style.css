@@ -74,6 +74,19 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .mini canvas { display: block; width: 132px; height: 132px; image-rendering: pixelated; border-radius: 9px; background: #000; box-shadow: 0 0 0 3px #0b0d11, 0 0 0 4px rgb(255 255 255 / 0.14); }
 .mini span { display: block; margin-top: 8px; opacity: 0.75; }
 
+.mini .other, .mini:not(.two) small { display: none; } .mini small { display: block; margin-top: 7px; font-size: 12.5px; text-align: center; opacity: 0.85; }
+.mini.two { display: flex; gap: 14px; width: auto; } .mini.two .other { display: block; } .mini.two > span { display: none; }
+.mini.two .mine small { color: var(--apart); opacity: 1; font-weight: 680; } .mini.two .mine canvas { box-shadow: 0 0 0 3px #0b0d11, 0 0 0 5px #59e6da; }
+
+.tally { margin-top: 11px; font-size: 14.5px; font-weight: 560; line-height: 1.35; } .tally[hidden] { display: none; }
+.hud { --apart: color-mix(in oklab, #6ff3e6, #0b6a66 calc(var(--ink-day-share) * 100%)); }
+.tally b { color: var(--apart); font-size: 25px; font-weight: 800; letter-spacing: -0.02em; font-variation-settings: "MONO" 0.6, "CASL" 0; margin-right: 2px; } .tally i { display: block; font-style: normal; opacity: 0.75; }
+.guided .pace button { display: none; }
+.trips { left: var(--gap); bottom: var(--gap); width: min(25rem, calc(100vw - 2 * var(--gap))); }
+.trips button { display: block; width: 100%; margin-top: 10px; padding: 12px 15px 13px; border-radius: 13px 13px 13px 4px; background: #ffffff14; text-align: left; } .trips button:hover { background: #ffffff29; }
+.trips button b { display: block; font-size: 16.5px; font-weight: 740; } .trips button span { display: block; margin-top: 2px; font-size: 14px; font-weight: 460; opacity: 0.85; }
+@media (max-width: 720px) { .trips { bottom: calc(60px + env(safe-area-inset-bottom)); } }
+
 .hint { left: 50%; bottom: calc(var(--gap) + 4px); transform: translateX(-50%); padding: 9px 18px; border-radius: 999px; background: color-mix(in oklab, var(--veil) 72%, transparent); font-weight: 620; white-space: nowrap; transition: opacity 0.5s; }
 .hint.off { opacity: 0; }
 

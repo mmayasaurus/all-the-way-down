@@ -128,7 +128,7 @@ export class Dive {
     if (this.goto) { const g = 1 - Math.exp(-dt * 5); rig.target.x += (this.goto.x - rig.target.x) * g; rig.target.y += (this.goto.y - rig.target.y) * g; if (Math.hypot(this.goto.x - rig.target.x, this.goto.y - rig.target.y) < rig.dist * 1e-3) this.goto = undefined; }
     if (rig.dist < 3e-9 && rig.dist > LOW) { const g = Math.min(1, dt * 7), t = rig.target; t.x += (this.site.x - t.x) * g; t.y += (this.site.y - t.y) * g; t.z += (this.site.z - t.z) * g; }
     else if (rig.dist < 1.2e-3) { const z = DIE.z + this.dieFocus(rig.dist); rig.target.z += (z - rig.target.z) * Math.min(1, dt * 10); }
-    if (Math.abs(this.vx) + Math.abs(this.vy) > rig.dist * 1e-5) { this.move(this.vx, this.vy); const e = Math.exp(-dt * 5); this.vx *= e; this.vy *= e; }
+    if (Math.abs(this.vx) + Math.abs(this.vy) > rig.dist * 1e-5) { this.move(this.vx * dt * 60, this.vy * dt * 60); const e = Math.exp(-dt * 5); this.vx *= e; this.vy *= e; }
     // Out of one console and into the next.
     if (rig.dist < LOW || rig.dist > HIGH) {
       const down = rig.dist < LOW, t = rig.target, o = this.site, k = down ? 1 / SHRINK : SHRINK;

@@ -59,7 +59,14 @@ export class Die {
   private readonly busy: Uint8Array;
   readonly stateTex: THREE.DataTexture;
   readonly bitTex: THREE.DataTexture;
-  private readonly bitData = new Uint8Array(256 * 256);
+  private readonly bitData = new Uint8Array(256 * 256 * 2);
+  /** how much each wire differs from the same wire in the other console, 0-255, and wires picked out by hand */
+  private readonly odd: Float32Array;
+  private readonly marked: Uint8Array;
+  /** 1 = show what differs between two consoles */
+  apart = 0;
+  /** how many wires differ */
+  private many = 0;
   private frame = 0;
   rects = 0;
   /** 1 while the view is over a memory block, whose cells sit under wider wires */
@@ -72,14 +79,14 @@ export class Die {
     const rows = Math.ceil(nodes.count / 512);
     this.stateData = new Uint8Array(512 * rows * 4);
     for (let i = 0; i < nodes.count; i++) this.stateData[i * 4 + 3] = 255;
-    this.want = new Float32Array(nodes.count); this.volts = new Float32Array(nodes.count); this.busy = new Uint8Array(nodes.named);
+    this.want = new Float32Array(nodes.count); this.volts = new Float32Array(nodes.count); this.busy = new Uint8Array(nodes.named); this.odd = new Float32Array(nodes.named); this.marked = new Uint8Array(nodes.count);
     this.stateTex = new THREE.DataTexture(this.stateData, 512, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
-    this.bitTex = new THREE.DataTexture(this.bitData, 256, 256, THREE.RedFormat, THREE.UnsignedByteType);
+    this.bitTex = new THREE.DataTexture(this.bitData, 256, 256, THREE.RGFormat, THREE.UnsignedByteType);
     const z: number[] = [], tint: THREE.Color[] = [];
     for (const l of LAYERS) { const [b, t] = STACK[l]; z.push((b * 1000) / UNIT_NM, ((b + t) * 1000) / UNIT_NM); tint.push(new THREE.Color(TINT[l])); }
     this.u = {
       uState: { value: this.stateTex }, uBits: { value: this.bitTex }, uZ: { value: z }, uShow: { value: new Array<number>(20).fill(1) },
-      uTint: { value: tint }, uPx: { value: 1 }, uGlow: { value: 1 }, uHaze: { value: new THREE.Color(0x070a10) }, uViewRot: { value: new THREE.Matrix4() },
+      uTint: { value: tint }, uPx: { value: 1 }, uGlow: { value: 1 }, uApart: { value: 0 }, uMany: { value: 0 }, uHaze: { value: new THREE.Color(0x070a10) }, uViewRot: { value: new THREE.Matrix4() },
       uFocusZ: { value: 0 }, uLayerZ: { value: LAYERS.map((_, i) => z[i * 2 + 1]) }, uFade: { value: 1 }, uId: { value: null }, uCut: { value: -1e9 }, uCutHere: { value: -1e9 },
     };
     const make = (vertexShader: string, fragmentShader: string) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms: this.u });
@@ -118,9 +125,11 @@ export class Die {
   repaint(): void { this.mapNext = 0; }
 
   /** New voltages from the simulation. They are eased towards, not jumped to: see `ease`. */
-  setState(level: Uint8Array, busy: Uint8Array, ram: Uint8Array): void {
+  setState(level: Uint8Array, busy: Uint8Array, ram: Uint8Array, other?: { odd: Uint8Array; ram: Uint8Array }): void {
     this.want.set(level); this.busy.set(busy); this.want[0] = 0; this.want[1] = 255;
-    for (let i = 0; i < 65536; i++) this.bitData[i] = (ram[i >> 3] >> (i & 7)) & 1 ? 255 : 0;
+    for (let i = 0; i < 65536; i++) { this.bitData[i * 2] = (ram[i >> 3] >> (i & 7)) & 1 ? 255 : 0; this.bitData[i * 2 + 1] = other && other.ram[i >> 3] >> (i & 7) & 1 ? 255 : 0; }
+    if (other) for (let i = 0; i < this.odd.length; i++) this.odd[i] = Math.max(other.odd[i], this.odd[i] * 0.86); else this.odd.fill(0);
+    this.many = 0; if (other) for (const v of other.odd) if (v) this.many++;
     this.bitTex.needsUpdate = true;
   }
   /** Set the voltage of a wire inside a cell, which the simulation does not know about. */
@@ -129,12 +138,14 @@ export class Die {
   ease(dt: number, tau: number): void {
     const d = this.stateData, { want, volts, busy } = this, k = tau <= 0 ? 1 : 1 - Math.exp(-dt / tau);
     for (let i = 0; i < want.length; i++) { const v = (volts[i] += (want[i] - volts[i]) * k); d[i * 4] = v + 0.5; }
-    for (let i = 0; i < busy.length; i++) d[i * 4 + 1] = busy[i];
+    for (let i = 0; i < busy.length; i++) { d[i * 4 + 1] = busy[i]; d[i * 4 + 2] = Math.max(this.odd[i], this.marked[i]); }
+    const near = (u: THREE.IUniform, to: number) => { u.value += (to - (u.value as number)) * Math.min(1, dt * 2.5); };
+    near(this.u.uApart, this.apart); near(this.u.uMany, this.apart * Math.min(1, Math.max(0, (this.many - 60) / 700)));
     this.stateTex.needsUpdate = true;
   }
   /** One bit of the chip's memory, as last reported. */
-  bit(i: number): number { return this.bitData[i] ? 1 : 0; }
-  mark(node: number, on: number): void { this.stateData[node * 4 + 2] = on; }
+  bit(i: number): number { return this.bitData[i * 2] ? 1 : 0; }
+  mark(node: number, on: number): void { this.marked[node] = on; }
 
   update(rig: Rig, height: number): void {
     this.frame++;

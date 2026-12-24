@@ -12,14 +12,16 @@ uniform sampler2D uState;      // r = voltage, g = how busy, b = highlight, a = 
 uniform sampler2D uBits;       // the memory, one texel per bit
 uniform vec3 uTint[20];
 uniform float uGlow;
+uniform float uApart;           // 1 = only what differs between two consoles matters, everything else steps back
+uniform float uMany;            // 0 = few wires do, 1 = a great many
 uniform vec3 uHaze;
 
 /** A wire's state. Power rails are always on; that is not news, so they do not shout about it. */
 vec4 wireState(int net) {
   if (net >= 131072) {
     int b = (net - 131072) >> 1;
-    float v = texelFetch(uBits, ivec2(b & 255, b >> 8), 0).r;
-    return vec4(((net - 131072) & 1) == 1 ? 1.0 - v : v, 0.0, 0.0, 0.9);
+    vec2 v = texelFetch(uBits, ivec2(b & 255, b >> 8), 0).rg;
+    return vec4(((net - 131072) & 1) == 1 ? 1.0 - v.r : v.r, 0.0, v.g, 0.9);
   }
   if (net == 65535) return vec4(0.0);
   if (net < 2) return vec4(float(net), 0.0, 0.0, 0.0);
@@ -56,7 +58,8 @@ vec3 surface(int layer, vec3 n, vec3 v, float z, vec4 st) {
   c *= mix(1.0, 0.62, st.a * (1.0 - on));
   c = mix(c, tint * 0.05 + hot * (0.62 + 0.5 * n.z * nv), on * 0.92);
   c += hot * (on * on * 0.30 + busy * 1.10) * uGlow;
-  c = mix(c, vec3(0.35, 1.0, 0.95) * 1.5, st.b);
+  c *= 1.0 - 0.86 * uApart * (1.0 - st.b);
+  c = mix(c, vec3(0.35, 1.0, 0.95) * mix(1.5, mix(3.2, 1.15, uMany), uApart) * (0.75 + 0.25 * n.z), st.b);
   return c;
 }
 `;
@@ -71,6 +74,7 @@ uniform mat4 modelViewMatrix, projectionMatrix;
 uniform float uZ[40];          // bottom and top of each layer, in units
 uniform float uShow[20];       // 0..1 how solid each layer is
 uniform float uCutHere;        // everything nearer than this line has been sliced away
+uniform float uPx;             // units per pixel at the focus
 out vec3 vView;
 out float vZ;
 flat out vec3 vFace;
@@ -91,6 +95,8 @@ void main() {
   if (r.w <= uCutHere) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   r.y = max(r.y, uCutHere);
   vState = wireState(net);
+  // A wire that is picked out must not get lost for being thinner than a pixel.
+  if (vState.b > 0.0 && layer >= 9) r += vec4(-1.0, -1.0, 1.0, 1.0) * vState.b * (1.0 - uMany) * uPx * 0.9;
   vec2 size = r.zw - r.xy;
   vec3 p = vec3(mix(r.x, r.z, corner.x), mix(r.y, r.w, corner.y), mix(uZ[layer * 2], uZ[layer * 2 + 1], corner.z));
   vEdge = vec4(corner.xy * size, (1.0 - corner.xy) * size);

@@ -1,6 +1,6 @@
 import { type FromSim, SLOW, type ToSim } from './messages.ts';
-import { Cartridge, Screen } from './devices.ts';
 import { type Fault, GateSim } from './gatesim.ts';
+import { Machine, type Moment } from './machine.ts';
 import { type Change, Ripple, TICK } from './ripple.ts';
 
 /**
@@ -11,7 +11,7 @@ import { type Change, Ripple, TICK } from './ripple.ts';
  */
 
 const SAMPLES = 10, RATE = 48000;
-let sim: GateSim, rip: Ripple, cart: Cartridge, screen: Screen, keys = 0, hz = 245760, clocks = 0, owed = 0, last = 0, seed = 1, readyNet = -1, halted = false, pcNets: number[] = [];  // address bit -> wire, or -1
+let it: Machine, sim: GateSim, rip: Ripple, keys = 0, hz = 245760, owed = 0, last = 0, seed = 1, readyNet = -1, delays: Uint8Array, pcNets: number[] = [];  // address bit -> wire, or -1
 let sum: Uint16Array, flips: Uint16Array, before: Uint8Array;
 const send = (m: FromSim, move: Transferable[] = []) => (self as unknown as Worker).postMessage(m, move);
 
@@ -20,6 +20,18 @@ let changes: Change[] = [], next = 0, phase = 1, watch: number[] = [], shown: Ui
 
 // --- sound: two one-bit voices, averaged down to something a loudspeaker understands ---
 let timer: ReturnType<typeof setInterval> | undefined, sound = false, heard = 0, voices = 0, voiceN = 0, out = new Float32Array(4096), outN = 0, lastSample = 0;
+
+// Slowed down that far there is no music left. Instead, every wire that changes is a drop of rain, so that a tick is a shower.
+const DROP = 1500, wet = new Float32Array(8192 + DROP);
+function drip(at: number, net: number) {
+  const f = (2 * Math.PI * (700 + 3900 * (((Math.imul(net, 0x9e3779b1) >>> 0) / 2 ** 32) ** 1.5))) / RATE, loud = (0.05 + 0.10 * ((Math.imul(net, 0x85ebca6b) >>> 0) / 2 ** 32)) / Math.sqrt(1 + hz);          // a downpour is not that much louder than a shower
+  for (let i = 0; i < DROP; i++) wet[at + i] += loud * Math.exp(-i / 210) * Math.sin(f * i) * Math.min(1, i / 12);
+}
+/** The next `n` samples while time is nearly standing still. */
+function rain(n: number) {
+  for (let i = 0; i < n && outN < out.length; i++) out[outN++] = probe >= 0 ? listenTo(trace[(traceN + TRACE - 1) % TRACE]) : Math.tanh(wet[i]);
+  wet.copyWithin(0, n); wet.fill(0, wet.length - n);
+}
 
 // --- the probe ---
 const TRACE = 8192, LOOK = 64, trace = new Uint8Array(TRACE); let probe = -1, traceN = 0, tracedTo = 0, caught: Uint8Array = new Uint8Array(0), faults: Fault[] = [], rest = 0, loud = 0;
@@ -34,44 +46,42 @@ function look(): Uint8Array {
   tracedTo = Math.max(0, traceN - LOOK / 2); return caught;
 }
 
+// --- what if? A second console, the same down to the last bit except that somebody has not pressed a button on it ---
+let twin: Machine | undefined, spare: Machine | undefined, rip2: Ripple, alone = 0 /* the buttons it does not feel */, changes2: Change[] = [], next2 = 0, shown2: Uint8Array, apart: Uint16Array;
+/** Run ahead, both together, to just before the tick after which they disagree about one of these wires. */
+let aim: Aim | undefined;
+interface Aim { nets: number[]; ran: number; /** how many wires differed at the start, if it is the first stirring we are after */ calm?: number; before?: [Moment, Moment | undefined]; }
+
 // --- history ---
-interface Moment { mem: Uint8Array; px: Uint8Array; palette: Uint16Array; screen: number[]; cart: number[]; clocks: number; halted: boolean; }
 const past: Moment[] = [], EVERY = 1 / 8, KEEP = 480 /* a minute */;
 let sincePast = 0, rewinding = false, sinceRecall = 0;
 
 function boot(program: Uint8Array) {
-  cart = Cartridge.fromProgram(program); screen = new Screen(); clocks = 0; halted = false; past.length = 0; phase = 1;
-  sim.nets.fill(0); sim.nets[1] = 1;
-  // Real memory wakes up holding noise.
-  for (let i = 0; i < sim.ram32.length; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; sim.ram32[i] = seed; }
-  sim.nets[sim.rstNet] = 0;
+  it.boot(program, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0)); past.length = 0; phase = 1; part();
 }
+/** The two consoles go their separate ways, and we stay with ours. */
+function part() { twin = undefined; aim = undefined; changes2 = []; next2 = 0; }
 
-function tick() {
-  if (clocks === 8) sim.nets[sim.rstNet] = 1;
-  const p = sim.step();
-  const op = p & 3; if (op) screen.step(op, (p >> 2) & 255); else screen.step(0, 0);
-  if (!((p >> 12) & 1)) sim.nets[sim.misoNet] = cart.step(0, (p >> 13) & 1, (p >> 14) & 1);
-  else cart.step(1, (p >> 13) & 1, 0);
-  halted = (p >> 15 & 1) === 1;
-  clocks++;
+function tick() { mine(); twin?.tick(); }
+function mine() {
+  const p = it.tick();
   if (probe >= 0) { trace[traceN % TRACE] = sim.peek(); traceN++; }
-  if (sound) {
+  if (sound && hz >= SLOW) {
     voices += probe < 0 ? (p >> 10 & 1) + (p >> 11 & 1) : 2 * trace[(traceN - 1) % TRACE]; voiceN++; heard += RATE / hz;
     if (heard >= 1) { lastSample = voices / voiceN / 2; if (probe >= 0) lastSample = listenTo(lastSample); voices = voiceN = 0; while (heard >= 1) { heard--; if (outN < out.length) out[outN++] = lastSample; } }
   }
 }
 
-const moment = (): Moment => ({ mem: sim.save(), px: screen.px.slice(), palette: screen.palette.slice(), screen: screen.save(), cart: cart.save(), clocks, halted });
-function revive(m: Moment) { sim.restore(m.mem); screen.px.set(m.px); screen.palette.set(m.palette); screen.restore(m.screen); cart.restore(m.cart); clocks = m.clocks; halted = m.halted; }
+const moment = (): [Moment, Moment | undefined] => [it.save(), twin?.save()];
+function revive([m, m2]: [Moment, Moment | undefined]) { it.load(m); if (m2) twin?.load(m2); }
 function remember(dt: number) {
-  sincePast += dt; if (sincePast < EVERY || halted) return; sincePast = 0;
-  past.push(moment()); if (past.length > KEEP) past.shift();
+  sincePast += dt; if (sincePast < EVERY || it.halted || (!it.resting && sincePast < 3 * EVERY)) return; sincePast = 0;
+  past.push(it.save()); if (past.length > KEEP) past.shift();
 }
 /** Three times as fast as it happened: quick enough to be useful, slow enough to follow. */
 function recall(dt: number) {
   sinceRecall += dt; if (sinceRecall < EVERY / 3) return; sinceRecall = 0;
-  const m = past.length > 1 ? past.pop()! : past[0]; if (m) { revive(m); phase = 1; }
+  const m = past.length > 1 ? past.pop()! : past[0]; if (m) { it.load(m); phase = 1; }
 }
 
 /** How long a frame's worth of ticks may take, in milliseconds, before we settle for fewer. */
@@ -79,7 +89,7 @@ let patience = 24;
 /** Many ticks per frame: report averages. */
 function fast(n: number) {
   const N = sim.nets.length, samples = Math.min(SAMPLES, Math.max(1, n));
-  sum.fill(0); flips.fill(0);
+  sum.fill(0); flips.fill(0); apart.fill(0);
   const t0 = performance.now();
   let done = 0, taken = 0;
   for (let s = 0; s < samples; s++) {
@@ -93,13 +103,19 @@ function fast(n: number) {
     sim.settle(); taken++;
     const nets = sim.nets;
     for (let i = 0; i < N; i++) { sum[i] += nets[i]; flips[i] += nets[i] ^ before[i]; }
+    if (twin) { twin.sim.settle(); const other = twin.sim.nets; for (let i = 0; i < N; i++) apart[i] += nets[i] ^ other[i]; }
     if (done >= n) break;                                            // nothing to do, or out of time
   }
   const level = new Uint8Array(N), busy = new Uint8Array(N), k = 255 / taken;
   for (let i = 0; i < N; i++) { level[i] = Math.min(255, sum[i] * k); busy[i] = n ? Math.min(255, flips[i] * k) : 0; }
   for (const c of sim.clockNets) { level[c] = n ? 128 : level[c]; busy[c] = n ? 255 : 0; }
-  shown.set(sim.nets); flash.fill(0); phase = 1;
-  return { level, busy, done: n };
+  still();
+  return { level, busy, done: n, odd: twin && Uint8Array.from(apart, (v) => (v ? 95 + (160 * v) / taken : 0)) };
+}
+/** Every wire where it belongs, and no tick under way. */
+function still() {
+  sim.settle(); shown.set(sim.nets); flash.fill(0); phase = 1; for (const c of sim.clockNets) shown[c] = 0;
+  if (twin) { twin.sim.settle(); shown2.set(twin.sim.nets); for (const c of sim.clockNets) shown2[c] = 0; }
 }
 
 /** Fetch the next tick's worth of changes. With wires to watch, pass over ticks in which they do nothing. */
@@ -113,12 +129,12 @@ function fetchTick(patient: boolean) {
       for (; j < 64 && !found; j++) { tick(); sim.settle(); const now = watch.map((w) => sim.nets[w]); found = now.some((v, i) => v !== old[i]); old = now; }
       if (found) { revive(m); traceN = n0; for (let i = 0; i < j - 1; i++) tick(); }
       skipped += found ? j - 1 : j;
-      if (!found && performance.now() - t0 > 8) { sound = on; sim.settle(); shown.set(sim.nets); for (const c of sim.clockNets) shown[c] = 0; return false; }
+      if (!found && performance.now() - t0 > 8) { sound = on; still(); return false; }
     }
     sound = on;
   }
-  sim.settle(); shown.set(sim.nets); for (const c of sim.clockNets) shown[c] = 0;
-  changes = rip.play(tick); next = 0; phase = 0;
+  still();
+  changes = rip.play(mine); next = 0; phase = 0; if (twin) { const t = twin; changes2 = rip2.play(() => { t.tick(); }); next2 = 0; }
   hits = watch.length ? changes.filter((c) => watch.includes(c.net)).map((c) => c.at / TICK) : [];
   return true;
 }
@@ -127,6 +143,7 @@ function fetchTick(patient: boolean) {
 function slow(dt: number) {
   const N = sim.nets.length, rate = single ? Math.max(hz, 1.2) : hz, patient = hz < 3 && !single && hz > 0;
   let left = dt, moved = false;
+  const samples = Math.min(8000, Math.round(dt * RATE));
   const fade = Math.exp(-dt / Math.min(0.5, Math.max(0.12, 0.05 / Math.max(rate, 0.01))));
   for (let i = 0; i < N; i++) flash[i] *= fade;
   while (left > 1e-6 && rate > 0) {
@@ -137,27 +154,57 @@ function slow(dt: number) {
       let near = false; for (const h of hits) if (phase > h - 0.8 * rate && phase < h + 1.3 * rate) { near = true; break; }
       if (!near) { const ahead = hits.find((h) => h > phase); speed = Math.max(rate, 0.55); if (ahead !== undefined) speed = Math.min(speed, Math.max(rate, (ahead - 0.8 * rate - phase) / 0.016 + rate)); }
     }
-    const go = Math.min(1 - phase, left * speed); left -= Math.max(go / speed, 1e-5); phase += go; if (1 - phase < 1e-9) phase = 1; moved = true;
-    while (next < changes.length && changes[next].at <= phase * TICK) { const c = changes[next++]; shown[c.net] = c.to; flash[c.net] = 1; }
+    const go = Math.min(1 - phase, left * speed), from = phase, begun = dt - left; left -= Math.max(go / speed, 1e-5); phase += go; if (1 - phase < 1e-9) phase = 1; moved = true;
+    while (next < changes.length && changes[next].at <= phase * TICK) { const c = changes[next++]; shown[c.net] = c.to; flash[c.net] = 1; if (sound && probe < 0) drip(Math.min(samples, Math.max(0, Math.round((begun + (c.at / TICK - from) / speed) * RATE))), c.net); }
+    if (twin) while (next2 < changes2.length && changes2[next2].at <= phase * TICK) { const c = changes2[next2++]; shown2[c.net] = c.to; }
   }
+  if (sound) rain(samples);
   const level = new Uint8Array(N), busy = new Uint8Array(N);
   for (let i = 0; i < N; i++) { level[i] = shown[i] * 255; busy[i] = flash[i] * 160; }
-  return { level, busy, done: moved ? 1 : 0 };
+  return { level, busy, done: moved ? 1 : 0, odd: twin && shown.map((v, i) => (v !== shown2[i] ? 255 : 0)) };
+}
+
+/** Go looking for the next place where the two consoles part ways. Takes a few frames if it is far off. */
+const spread = () => { still(); let n = 0; for (let i = 0; i < shown.length; i++) if (shown[i] !== shown2[i]) n++; return n; };
+function chase(a: Aim) {
+  const on = sound, t0 = performance.now(), other = twin!; sound = false;
+  while (aim && performance.now() - t0 < 12) {
+    const m = moment(), n0 = traceN; let j = 0, lands: number[] = [];
+    for (; j < 64 && !lands.length; j++) { tick(); lands = a.nets.filter((n) => sim.nets[n] !== other.sim.nets[n]); }
+    if (lands.length) {
+      // One tick back, or if asked, to the last moment at which none of this had begun.
+      let back = j - 1;
+      if (a.calm !== undefined) { const from = a.before ?? m, n = j + (a.before ? 64 : 0); revive(from); back = 0; for (let i = 1; i < n; i++) { tick(); if (spread() <= a.calm) back = i; } back -= n - j; revive(from); for (let i = 0; i < back + n - j; i++) tick(); }
+      else { revive(m); for (let i = 0; i < back; i++) tick(); }
+      traceN = n0; a.ran += back;
+    } else { a.ran += j; a.before = m; }
+    if (lands.length || a.ran > 245760) { aim = undefined; send({ t: 'there', ticks: a.ran, lands }); }
+  }
+  sound = on; still();
+  const level = shown.map((v) => v * 255);
+  return { level, busy: new Uint8Array(level.length), done: 0, odd: shown.map((v, i) => (v !== shown2[i] ? 255 : 0)) };
 }
 
 function frame(filming?: number) {
   if (asleep) return;
   const now = performance.now(), dt = filming ?? Math.min(0.05, (now - last) / 1000); last = now; patience = filming ? Infinity : 24;
-  for (let i = 0; i < 8; i++) sim.nets[sim.keyNets[i]] = (keys >> i) & 1;
-  let r: { level: Uint8Array; busy: Uint8Array; done: number };
-  if (rewinding) { recall(dt); r = fast(0); }
+  feel(); let r: { level: Uint8Array; busy: Uint8Array; done: number; odd?: Uint8Array };
+  if (aim && twin) r = chase(aim);
+  else if (rewinding) { recall(dt); r = fast(0); }
   else if (hz >= SLOW) { if (phase < 1) phase = 1; owed += dt * hz; const n = Math.floor(owed); owed -= n; r = fast(n); remember(dt * Math.min(1, (hz / 245760) * 4)); }
   else r = slow(dt);
-  const ram = sim.ram.slice(), px = screen.px.slice(), palette = screen.palette.slice(), { level, busy } = r;
+  const ram = sim.ram.slice(), brisk = hz > 60000 && !rewinding, view = (m: Machine) => (brisk ? m.picture : m.screen.px).slice(), px = view(it), palette = it.screen.palette.slice(), { level, busy, odd } = r;
+  const other = twin && odd ? { odd, ram: ram.map((v, i) => v ^ twin!.sim.ram[i]), px: view(twin), palette: twin.screen.palette.slice() } : undefined;
   let pc = 0; pcNets.forEach((n, i) => { if (n >= 0) pc |= sim.nets[n] << i; });
-  send({ t: 'frame', level, busy, ram, px, palette, clocks, hz: dt ? r.done / dt : 0, ready: sim.nets[readyNet] === 1, halted, phase: hz < SLOW ? phase : -1, skipped, history: rewinding ? past.length * EVERY : -1, pc, probe, trace: probe < 0 ? caught : look() },
+  send({ t: 'frame', level, busy, ram, px, palette, clocks: it.clocks, hz: dt ? r.done / dt : 0, ready: sim.nets[readyNet] === 1, halted: it.halted, phase: hz < SLOW ? phase : -1, skipped, history: rewinding ? past.length * EVERY : -1, pc, probe, trace: probe < 0 ? caught : look(), other },
     [level.buffer, busy.buffer, ram.buffer, px.buffer, palette.buffer]);
   if (sound && outN) { const samples = out.slice(0, outN); outN = 0; send({ t: 'sound', samples }, [samples.buffer]); }
+}
+
+/** Fingers. A wire from a button changes at once, clock or no clock, so when time is standing still, show it. */
+function feel() {
+  const nets = sim.nets, same = sim.keyNets.every((n, i) => nets[n] === ((keys >> i) & 1)); if (same) return;
+  it.press(keys); twin?.press(keys & ~alone); if (hz < SLOW && phase >= 1) still();
 }
 
 /** Messages are dealt with strictly in order, even the ones that take a while. */
@@ -169,8 +216,8 @@ self.onmessage = (e: MessageEvent<ToSim>) => {
 async function handle(m: ToSim) {
   switch (m.t) {
     case 'init': {
-      sim = await GateSim.create(m.chip); rip = new Ripple(sim, m.delay);
-      const N = sim.nets.length; sum = new Uint16Array(N); flips = new Uint16Array(N); before = new Uint8Array(N); shown = new Uint8Array(N); flash = new Float32Array(N);
+      sim = await GateSim.create(m.chip); it = new Machine(sim); rip = new Ripple(sim, m.delay); delays = m.delay;
+      const N = sim.nets.length; sum = new Uint16Array(N); flips = new Uint16Array(N); before = new Uint8Array(N); shown = new Uint8Array(N); shown2 = new Uint8Array(N); apart = new Uint16Array(N); flash = new Float32Array(N);
       readyNet = m.chip.nets.findIndex((x) => x === 'ready' || x === 'u_loader.ready');
       pcNets = Array.from({ length: 13 }, (_, i) => m.chip.nets.indexOf(`u_core.pc[${i}]`));
       boot(m.program); last = performance.now(); timer = setInterval(() => frame(), 1000 / 60); send({ t: 'ready' }); break;
@@ -181,10 +228,16 @@ async function handle(m: ToSim) {
     case 'pace': hz = m.hz; watch = m.watch; break;
     case 'step': single = 2; break;
     case 'keys': keys = m.bits; break;
-    case 'faults': faults = m.list; rip.setFaults(faults); await sim.rebuild(faults, probe); break;
+    case 'faults': part(); faults = m.list; rip.setFaults(faults); await sim.rebuild(faults, probe); break;
     case 'probe': await sim.rebuild(faults, m.net); probe = m.net; traceN = tracedTo = 0; caught = new Uint8Array(0); rest = loud = 0; break;
-    case 'flip': sim.ram[m.bit >> 3] ^= 1 << (m.bit & 7); break;
-    case 'rewind': rewinding = m.on; break;
+    case 'flip': part(); sim.ram[m.bit >> 3] ^= 1 << (m.bit & 7); break;
+    case 'rewind': part(); rewinding = m.on; break;
+    case 'whatif': {
+      part(); if (!m.alone) break;
+      if (!spare) { spare = new Machine(await GateSim.create(sim.chip)); rip2 = new Ripple(spare.sim, delays); }
+      await spare.sim.rebuild(faults); rip2.setFaults(faults); spare.copy(it); alone = m.alone; twin = spare; still(); break;
+    }
+    case 'until': if (twin) aim = { nets: m.nets, ran: 0, calm: m.early ? spread() : undefined }; break;
     case 'sound': sound = m.on; outN = 0; break;
   }
 }

@@ -36,6 +36,7 @@ export class Hud {
   private readonly body = el('p', '');
   private readonly pins = el('div', 'pins');
   private readonly source = el('div', 'source');
+  private readonly tallyEl = el('div', 'tally');
   private readonly paceText = el('span', '');
   private readonly pauseBtn = el('button', '', 'Pause');
   private readonly stepBtn = el('button', '', 'One tick');
@@ -47,6 +48,7 @@ export class Hud {
   private readonly mini = el('button', 'mini');
   private readonly miniText = el('span', '', 'Back up');
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly ctx2: CanvasRenderingContext2D;
   private readonly image = new ImageData(128, 128);
   private readonly hintEl = el('div', 'hint');
   readonly tag = el('div', 'tag');
@@ -71,13 +73,14 @@ export class Hud {
     this.backBtn.addEventListener('pointerdown', back(true)); for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) this.backBtn.addEventListener(t, back(false));
     this.backBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hooks.rewind(true); } }); this.backBtn.addEventListener('keyup', back(false));
     pace.append(this.paceText, this.pauseBtn, this.backBtn, this.rushBtn, this.stepBtn); this.stepBtn.hidden = true;
-    this.words.append(this.title, this.body); this.source.hidden = true; cap.append(this.words, this.pins, this.source, pace);
+    this.words.append(this.title, this.body); this.source.hidden = true; this.tallyEl.hidden = true; cap.append(this.words, this.pins, this.tallyEl, this.source, pace);
     this.words.setAttribute('aria-live', 'polite');
     const gauge = el('nav', 'gauge'); gauge.setAttribute('aria-label', 'Depth'); gauge.append(el('div', 'rail'));
     for (const m of MARKS) { const b = el('button', 'mark', m.label); b.style.top = `${this.at(m.width) * 100}%`; b.addEventListener('click', () => hooks.fly(m.width)); gauge.append(b); this.marks.push([m, b]); }
     gauge.append(this.turtle, this.like);
-    const c = el('canvas', ''); c.width = c.height = 128; this.ctx = c.getContext('2d')!;
-    this.mini.append(c, this.miniText); this.mini.addEventListener('click', () => hooks.home()); this.mini.title = 'Go back up';
+    // Ours, and for one of the tours, the other one.
+    const small = (cls: string, text: string) => { const f = el('div', cls), c = el('canvas', ''); c.width = c.height = 128; f.append(c, el('small', '', text)); this.mini.append(f); return c.getContext('2d')!; };
+    this.ctx2 = small('other', 'left alone'); this.ctx = small('mine', 'A pressed'); this.mini.append(this.miniText); this.mini.addEventListener('click', () => hooks.home()); this.mini.title = 'Go back up';
     this.root.append(el('div', 'shade'), this.name, tools, cap, gauge, this.mini, this.hintEl, this.tag); this.hintEl.classList.add('off');
     this.tag.append(this.tagText, this.scope); this.scope.hidden = true; parent.append(this.root);
   }
@@ -133,10 +136,20 @@ export class Hud {
   }
   /** The small copy of the game, for when the real screen is out of sight. */
   screen(f: SimFrame, on: boolean): void {
-    this.mini.classList.toggle('on', on); if (!on) return;
-    const d = new Uint32Array(this.image.data.buffer), pal = Array.from(f.palette, (c) => 0xff000000 | (c & 15) * 17 << 16 | (c >> 4 & 15) * 17 << 8 | (c >> 8) * 17);
-    for (let i = 0; i < d.length; i++) d[i] = pal[f.px[i]];
-    this.ctx.putImageData(this.image, 0, 0);
+    this.mini.classList.toggle('on', on); this.mini.classList.toggle('two', !!f.other); if (!on) return;
+    this.paint(this.ctx, f); if (f.other) this.paint(this.ctx2, f.other);
+  }
+  private paint(to: CanvasRenderingContext2D, { px, palette }: { px: Uint8Array; palette: Uint16Array }): void {
+    const d = new Uint32Array(this.image.data.buffer), pal = Array.from(palette, (c) => 0xff000000 | (c & 15) * 17 << 16 | (c >> 4 & 15) * 17 << 8 | (c >> 8) * 17);
+    for (let i = 0; i < d.length; i++) d[i] = pal[px[i]];
+    to.putImageData(this.image, 0, 0);
+  }
+  /** How far apart two consoles are. */
+  tally(other: SimFrame['other'], note: string): void {
+    this.tallyEl.hidden = !other; if (!other) return;
+    let wires = 0, bits = 0; for (const v of other.odd) if (v) wires++; for (let v of other.ram) for (; v; v &= v - 1) bits++;
+    const n = (k: number) => `<b>${k.toLocaleString('en')}</b>`, text = `${n(wires)} ${wires === 1 ? 'wire differs' : bits ? 'wires' : 'wires differ'}${bits ? ` and ${n(bits)} ${bits === 1 ? 'bit' : 'bits'} of memory differ` : ''}${note ? `<i>${note}</i>` : ''}`;
+    if (this.tallyEl.innerHTML !== text) this.tallyEl.innerHTML = text;
   }
   label(html: string | undefined, x = 0, y = 0, trace?: Uint8Array, steady = true): void {
     this.tag.classList.toggle('on', !!html); if (!html) return;

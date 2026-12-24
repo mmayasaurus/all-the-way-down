@@ -96,7 +96,7 @@ int main() {
       }
       if (!hitx) px += mx;
       if (!hity) py += my;
-      if (playing && !(time() & 12)) noise(2600);
+      if (!(time() & 12)) noise(2600);
     }
     look();
     wait(1); tone(1, 0);

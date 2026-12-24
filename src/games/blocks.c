@@ -101,17 +101,17 @@ int main() {
       if (go & RIGHT || k & RIGHT && (t & 7) == 7) x++;
       if (go & (UP | A)) r = turn + 1 & 3;
       if (go & B) r = turn - 1 & 3;
-      if ((x != px || r != turn) && fits(piece, r, x, py)) { show(0); px = x; turn = r; show(piece + 1); if (playing) tone(1, 900); }
+      if ((x != px || r != turn) && fits(piece, r, x, py)) { show(0); px = x; turn = r; show(piece + 1); tone(1, 900); }
       fall += k & DOWN ? 10 : 1;
       if (fall >= max(4, 32 - (rows >> 1))) {
         fall = 0;
         if (!fits(piece, turn, px, py + 1)) break;
         show(0); py++; show(piece + 1);
       }
-      if (playing) note(0, t & 4 ? 0 : TUNE[t >> 3 & 31]); else tone(0, 0);
+      note(0, t & 4 ? 0 : TUNE[t >> 3 & 31]);
       wait(1); tone(1, 0);
     }
-    if (playing) { noise(700); wait(2); tone(1, 0); }
+    noise(700); wait(2); tone(1, 0);
     settle();
   }
 }

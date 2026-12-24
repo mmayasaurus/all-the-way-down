@@ -10,7 +10,7 @@ import { Finder } from './data/find.ts';
 import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
 import { MemoryMap } from './data/memory.ts';
 import { pads as landings } from './data/pads.ts';
-import type { Cart } from './games/index.ts';
+import { CARTS, type Cart } from './games/index.ts';
 import { compile } from './lang/index.ts';
 import { clockTree } from './sim/gatesim.ts';
 import { type FromSim, SLOW, type SimFrame, type ToSim } from './sim/messages.ts';
@@ -23,13 +23,17 @@ import { PlaceNames } from './ui/places.ts';
 import { Shelf } from './ui/shelf.ts';
 import { Speaker } from './ui/sound.ts';
 import { countTransistors, describe } from './ui/story.ts';
+import { Trips } from './ui/trips.ts';
 import { Atlas, UNIT } from './world/atlas.ts';
 import { Handheld } from './world/console.ts';
 import { Deep } from './world/deep.ts';
 import { Die } from './world/die/die.ts';
 import { Dive, along } from './world/dive.ts';
+import { Embers } from './world/embers.ts';
 import { Inner } from './world/inner.ts';
+import type { Journey } from './world/journey.ts';
 import { DIE, MM } from './world/places.ts';
+import { Press } from './world/press.ts';
 import { Rig } from './world/rig.ts';
 import { Stage } from './world/stage.ts';
 import { FULL, paceAt, secondOf } from './world/time.ts';
@@ -48,10 +52,11 @@ async function start() {
   const rig = new Rig(), stage = new Stage(app, rig.camera), atlas = new Atlas(rig, layout);
   const die = new Die(layout, nodes, memory.simBank); Object.assign(die.centre, DIE);
   const toy = new Handheld({
-    stateTex: die.stateTex, netOf: (pin) => netOf(pin),
+    stateTex: die.stateTex, apart: die.u.uApart, netOf: (pin) => netOf(pin),
     pads: landings(layout).map((p) => ({ x: ((p.x - layout.w / 2) * UNIT) / MM, y: ((p.y - layout.h / 2) * UNIT) / MM, side: p.side })),
   });
   const dive = new Dive(rig, layout.w * UNIT, layout.h * UNIT), deep = new Deep(die), inner = new Inner(layout, nodes, chip, find), tour = new Tour(rig, dive, chip, layout, find);
+  const embers = new Embers(memory, (STACK.met5[0] * 1000) / UNIT_NM); die.group.add(embers.points);
   stage.scene.add(toy.group, die.group, deep.group);
   const canvas = stage.renderer.domElement; canvas.className = 'world'; canvas.addEventListener('webglcontextrestored', () => die.repaint());
   canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'A see-through game console, drawn in 3D. The words beside it say what is in view.');
@@ -70,7 +75,8 @@ async function start() {
     const m = e.data;
     if (m.t === 'error') fail(m.message);
     else if (m.t === 'sound') speaker.play(m.samples);
-    else if (m.t === 'frame') { last = m; die.setState(m.level, m.busy, m.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
+    else if (m.t === 'there') press.there(m.ticks, m.lands);
+    else if (m.t === 'frame') { last = m; die.setState(m.level, m.busy, m.ram, m.other); die.apart = m.other ? 1 : 0; embers.set(m.other?.ram); toy.setScreen(m.px, m.palette); toy.setLeds(m.level); }
   };
   const linked = await fromLink(location.hash), program = new Program(linked);
   toy.setCart(program.cart.title, program.cart.a, program.cart.b);
@@ -85,14 +91,18 @@ async function start() {
     if (again) go(); else toy.setCart(cart.title, cart.a, cart.b, go);
   }
 
+  /** Whoever is showing the visitor around: one of the two tours. */
+  const press = new Press(rig, dive, chip, layout, find, { send, frame: () => last, restart: () => { paused = rushing = false; const c = CARTS[0]; if (program.cart === c) send({ t: 'cart', program: program.built.bytes }); else insert(c); } });
+  let guide: Journey = tour;
+
   // --- words and tools ---
   const viewHeight = () => rig.dist * 2 * Math.tan((rig.camera.fov * Math.PI) / 360);
   /** Far enough away to see the whole console, with room for the words underneath on a tall screen. */
   const home = () => (innerWidth < NARROW && innerHeight > innerWidth ? 0.485 : 0.43);
   rig.dist = dive.goal = home();
   const hud = new Hud(document.body, {
-    fly: (height) => { tour.stop(); dive.goal = (rig.dist * height) / viewHeight(); dive.aim(height < 2e-3 ? undefined : { x: 0, y: 0 }); },
-    home: () => { tour.stop(); dive.goal = home(); dive.aim({ x: 0, y: 0 }); },
+    fly: (height) => { guide.stop(); dive.goal = (rig.dist * height) / viewHeight(); dive.aim(height < 2e-3 ? undefined : { x: 0, y: 0 }); },
+    home: () => { guide.stop(); dive.goal = home(); dive.aim({ x: 0, y: 0 }); },
     pause: () => { paused = !paused; }, rush: () => { rushing = !rushing; }, step: () => send({ t: 'step' }), rewind, tool,
   });
   const shelf = new Shelf(hud.root, (c) => { insert(c); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }, () => hud.click('code'));
@@ -101,6 +111,7 @@ async function start() {
     visit: (address, size) => { const s = marks.show(address, size); dive.visit(atlas.place(s.x, s.y), 2.1e-4); },
   });
   const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(atlas.place(x, y), 1.9e-6), project: atlas.project, transistors: countTransistors(layout) });
+  const trips = new Trips(hud.root, (t) => { document.body.classList.remove('busy'); if (t === 'press') { guide = press; if (!press.start()) hud.press('tour', false); } else { guide = tour; startTour(); } });
   const aboutPanel = about(hud.root), names = new PlaceNames(document.body, chip, layout, find), marks = new BitMarks(document.body, memory);
   shelf.mark(program.cart);
 
@@ -108,11 +119,11 @@ async function start() {
   function tool(name: ToolName, on: boolean) {
     if (on && name !== 'sound') for (const other of hud.open()) if (other !== name && other !== 'sound') { hud.press(other, false); use(other, false); }
     use(name, on);
-    document.body.classList.toggle('busy', hud.open().some((t) => t === 'games' || t === 'break' || t === 'code' || t === 'about'));
+    document.body.classList.toggle('busy', hud.open().some((t) => t !== 'sound' && (t !== 'tour' || !trips.panel.hidden)));
   }
   function use(name: ToolName, on: boolean) {
     hud.hint(undefined);
-    if (name === 'tour') { if (on) startTour(); else tour.stop(); }
+    if (name === 'tour') { trips.show(on); if (!on) guide.stop(); }
     if (name === 'about') aboutPanel.hidden = !on;
     if (name === 'games') shelf.show(on);
     if (name === 'code') { if (!on) marks.clear(); editor.show(on).catch(broken); if (on) editor.open(program.cart.source); }
@@ -134,13 +145,13 @@ async function start() {
       clearInterval(look); if (hud.open().includes('tour')) tour.start(seen, seen[5]);
     }, 130);
   }
-  tour.onEnd = () => { hud.press('tour', false); };
-  dive.pilot = (dt) => { if (!tour.on) return false; tour.fly(dt); return true; };
+  tour.onEnd = press.onEnd = () => { hud.press('tour', false); };
+  dive.pilot = (dt) => { if (!guide.on) return false; guide.fly(dt); return true; };
   if (linked !== undefined) setTimeout(() => hud.click('code'), 900);
   hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in' : 'Scroll to fall in');
 
   // --- hands ---
-  const hands = new Hands(canvas, rig, dive, { took: () => tour.stop(), zoomed: () => hud.hint(undefined), rewind, tap });
+  const hands = new Hands(canvas, rig, dive, { took: () => guide.stop(), zoomed: () => hud.hint(undefined), rewind, tap });
   const probe = new Probe({ chip, find, die, dive, rig, atlas, hud, hands, canvas, send });
   function tap(nx: number, ny: number) {
     if (rig.dist > 1.5e-3) { dive.zoom(0.35, nx, ny); return; }
@@ -230,14 +241,14 @@ async function start() {
   let kept = 1, sentPace = -1, sentKeys = -1, sentWatch = '';
   /** Tell the simulator how fast to go. Very deep down, it waits for the gate in view to do something. */
   function pace(): number {
-    const hz = paused ? 0 : rushing ? FULL : paceAt(rig.dist), cell = inst >= 0 ? find.chipCell(inst) : undefined;
-    const watch = hz < 3 && cell?.p ? cell.p.filter((n) => n > 1 && !clocks.has(n)) : [], key = watch.join();
+    const hz = paused ? 0 : (guide.on ? guide.pace : undefined) ?? (rushing ? FULL : paceAt(rig.dist)), cell = inst >= 0 ? find.chipCell(inst) : undefined;
+    const watch = hz < 3 && !guide.on && cell?.p ? cell.p.filter((n) => n > 1 && !clocks.has(n)) : [], key = watch.join();
     if (hz !== sentPace || key !== sentWatch) { sentPace = hz; sentWatch = key; send({ t: 'pace', hz, watch }); }
     return hz;
   }
   function paceWords(hz: number, f: SimFrame): string {
     if (rewinding) return `${Math.max(0, Math.round(f.history))} seconds of the past left`;
-    if (paused) return 'Time is stopped';
+    if (paused || hz === 0) return 'Time is stopped';
     if (hz < FULL * 0.98) { const s = secondOf(hz); return s[0].toUpperCase() + s.slice(1); }
     // A slow device may not manage full speed, and should say so.
     kept += (f.hz / FULL - kept) * 0.02;
@@ -249,11 +260,11 @@ async function start() {
   const loop = (now: number) => {
     const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if (now > 6000 && !document.hidden && sharpness.frame(real)) size();
     slide(dt); sway(now); hands.walk(dt); dive.update(dt); rig.apply(); stage.update(rig); focus();
-    if (hands.bits !== sentKeys) { sentKeys = hands.bits; send({ t: 'keys', bits: sentKeys }); }
+    const keys = hands.bits | (guide.on ? guide.keys : 0); if (keys !== sentKeys) { sentKeys = keys; send({ t: 'keys', bits: keys }); }
     const hz = pace(), inside = rig.home.s !== 1;
 
     toy.paint(level + (inside ? 1 : 0));
-    toy.group.visible = rig.far > 1e-3 && (!inside || rig.dist < 4e-9); toy.melt(1 - along(rig.far, [[0.06, 0], [0.12, 1]])); toy.press(hands.bits); toy.update(dt);
+    toy.group.visible = rig.far > 1e-3 && (!inside || rig.dist < 4e-9); toy.melt(1 - along(rig.far, [[0.06, 0], [0.12, 1]])); toy.press(keys); toy.update(dt);
     rig.placeHome(toy.group, 0, 0, 0, MM);
 
     if (rig.dist < 5e-5 && last) inner.solve(find.cellsNear(...atlas.here, (rig.dist / UNIT) * 0.75), last.level, (n, v) => die.setNode(n, v));
@@ -262,23 +273,24 @@ async function start() {
     if (rig.dist < 2e-7 && rig.dist > 3e-9) dive.site = deep.siteNear(rig.target.x);
     deep.update(rig, dt, innerHeight);
     die.over += ((find.memoryAt(...atlas.here) >= 0 ? 1 : 0) - die.over) * Math.min(1, dt * 5);
+    stage.calm = die.u.uMany.value as number; embers.update(rig.dist, stage.renderer.getPixelRatio());
     die.group.visible = rig.dist > 5e-9; die.paintMap(stage.renderer, 6); if (die.group.visible) die.update(rig, innerHeight);
     drawOutline();
 
     if (last) {
-      hud.say(tour.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere(), level, finished: program.finished(last.pc) }));
-      hud.running(hz < SLOW && !tour.on && rig.dist > 1e-7 && !inside ? program.whereIs(last.pc) : undefined);
-      hud.screen(last, rig.far < 0.028 || (inside && rig.dist > 1.6e-9));
+      hud.say(guide.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere(), level, finished: program.finished(last.pc) }));
+      hud.tally(last.other, press.note); hud.running(hz < SLOW && !guide.on && rig.dist > 1e-7 && !inside ? program.whereIs(last.pc) : undefined);
+      hud.screen(last, !!last.other || rig.far < 0.028 || (inside && rig.dist > 1.6e-9));
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
       editor.update(last, paused || hz < SLOW); marks.update(last, atlas.project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6);
     }
-    probe.update(last, breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !tour.on); if (arrived && !tour.on) links.update(dt, breaker.list);
+    document.body.classList.toggle('guided', guide.on); probe.update(last, guide.on || breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !guide.on); if (arrived && !guide.on) links.update(dt, breaker.list);
     stage.render(); requestAnimationFrame(loop);
   };
 
   hud.root.classList.add('on'); loading.classList.add('off'); setTimeout(() => loading.remove(), 800);
   // For the curious, and for the scripts that photograph this page.
-  Object.assign(window, { rig, tour, die, deep, dive, toy, stage, send, find, inner, chip, layout, nodes, hud, atlas, sim: () => last, focusCell: () => inst });
+  Object.assign(window, { rig, tour, press, speaker, die, deep, dive, toy, stage, send, find, inner, chip, layout, nodes, hud, atlas, sim: () => last, focusCell: () => inst });
   requestAnimationFrame(loop);
 }
 

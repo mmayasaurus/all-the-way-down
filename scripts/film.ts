@@ -1,7 +1,8 @@
-// node scripts/film.ts loop|tour out.mp4 [WxH] [first second] [last second] : film the page one frame at a time.
+// node scripts/film.ts loop|dot|press out.mp4 [WxH] [first second] [last second] : film the page one frame at a time, with sound.
 // node scripts/film.ts loop out.png WxH 0.5,4.2,... : only the pictures at those moments, as out-0.png and so on.
 // The page's clock is replaced, and the simulator is told to work out exactly one frame, so nothing is ever dropped.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { closeSync, openSync, writeSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const [, , scene = 'loop', out = 'tmp/loop.mp4', size = '1080x1350', from = '0', to = '1e9'] = process.argv, [w, h] = size.split('x').map(Number);
@@ -30,6 +31,7 @@ await page.evaluate(({ scene, SPEED, LINES }) => {
     .film { position: fixed; left: 26px; right: 26px; bottom: 34px; font-size: 40px; font-weight: 830; line-height: 1.05; letter-spacing: -0.02em; font-variation-settings: "CASL" 1, "CRSV" 1, "slnt" -6; color: var(--ink); text-shadow: 0 1px 18px rgb(0 0 0 / calc(0.55 * (1 - var(--ink-day-share)))); }
     ${scene === 'loop' ? '.caption, .shade { display: none !important }' : '.caption .pace button { display: none } .caption { width: 30rem }'}`;
   const line = document.createElement('div'); line.className = 'film'; document.body.append(line);
+  const heard: number[] = []; g.speaker.play = (v: Float32Array) => { for (const x of v) heard.push(x); }; g.listen = () => heard.splice(0); g.send({ t: 'sound', on: true });
   const yieldTo = () => new Promise<void>((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
   /** One frame of the chip, and everything the style sheet is animating. */
   g.advance = async (dt: number) => {
@@ -52,7 +54,7 @@ await page.evaluate(({ scene, SPEED, LINES }) => {
   stage.resize(innerWidth, innerHeight, 2, rig.camera);
 }, { scene, SPEED, LINES });
 
-if (scene === 'tour') await page.evaluate(() => { (window as any).hud.click('tour'); });
+if (scene !== 'loop') await page.evaluate((scene) => { (window as any).hud.click('tour'); (document.querySelector(`[data-trip=${scene}]`) as HTMLElement).click(); }, scene);
 const total = scene === 'loop' ? Math.round(await page.evaluate(() => (window as any).length) * FPS) : Infinity, first = Math.round((Number(from) || 0) * FPS), end = Math.min(total, Math.round(Number(to) * FPS));
 process.stdout.write(`${scene}: ${total} frames\n`);
 if (out.endsWith('.png')) {
@@ -62,16 +64,25 @@ if (out.endsWith('.png')) {
   }
   await browser.close(); process.exit(0);
 }
-const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=${w}:${h}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
-const t0 = Date.now(); let n = 0, started = false, ended = 0;
-for (let i = scene === 'loop' ? Math.max(0, first - 40) : 0; i < end + (scene === 'loop' && end === total ? BLEND : 0); i++) {
+// Picture and sound are written down separately and put together at the end.
+const RAW = `${out}.raw.mp4`, PCM = `${out}.f32`, pcm = openSync(PCM, 'w');
+const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', '-vf', `scale=${w}:${h}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '8', '-pix_fmt', 'yuv420p', RAW], { stdio: ['pipe', 'inherit', 'inherit'] });
+const t0 = Date.now(), whole = scene === 'loop' && end === total; let n = 0, started = false, ended = 0, samples = 0;
+for (let i = scene === 'loop' ? Math.max(0, first - 40) : 0; i < end + (whole ? BLEND : 0); i++) {
   if (scene === 'loop') await page.evaluate((t) => (window as any).at(t), i / FPS);
-  await page.evaluate((dt) => (window as any).advance(dt), STEP / 1000); await page.clock.runFor(STEP);
-  if (scene === 'tour') { const on = await page.evaluate(() => (window as any).tour.on); if (on) started = true; else if (started && ++ended > 150) break; if (!started) { if (i % 10 === 0) await page.clock.runFor(130 - STEP); continue; } }
+  await page.evaluate((dt) => (window as any).advance(dt), STEP / 1000); await page.clock.runFor(STEP); const heard = await page.evaluate(() => (window as any).listen() as number[]);
+  if (scene !== 'loop') { const on = await page.evaluate((s) => (window as any)[s === 'dot' ? 'tour' : 'press'].on as boolean, scene); if (on) started = true; else if (started && ++ended > 150) break; if (!started) { if (i % 10 === 0) await page.clock.runFor(130 - STEP); continue; } }
   if (i < first) continue;
   await new Promise((r) => setTimeout(r, 45));         // or the lettering may be caught half painted
   const jpg = await page.screenshot({ type: 'jpeg', quality: 96 }); if (!ff.stdin.write(jpg)) await new Promise((r) => ff.stdin.once('drain', r)); n++;
+  writeSync(pcm, Buffer.from(new Float32Array(heard).buffer)); samples += heard.length;
   if (n % 200 === 0) process.stdout.write(`${n} frames, ${((Date.now() - t0) / n).toFixed(0)} ms each\n`);
 }
-ff.stdin.end(); await new Promise((r) => ff.on('close', r)); await browser.close();
-process.stdout.write(`${out}: ${n} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s\n`);
+ff.stdin.end(); await new Promise((r) => ff.on('close', r)); closeSync(pcm); await browser.close();
+
+// The same small speaker in a plastic box as on the page. The camera's second is not quite the chip's, hence the odd sample rate.
+const rate = Math.round(samples / (n / FPS)), box = 'highpass=f=110,equalizer=f=1300:t=q:w=0.8:g=4,lowpass=f=6800,volume=0.5,aresample=48000,alimiter=limit=0.8', fade = BLEND / FPS, last = (n - BLEND) / FPS;
+// The loop was filmed a little past its end. Fade that into its beginning, and there is no seam.
+const join = `[0:v]split=3[a][b][c];[a]trim=start=${last},setpts=PTS-STARTPTS,format=yuv420p[tail];[b]trim=end=${fade},setpts=PTS-STARTPTS,format=yuv420p[head];[tail][head]xfade=transition=fade:duration=${fade - 1 / FPS}:offset=0[mix];[c]trim=start=${fade}:end=${last},setpts=PTS-STARTPTS[rest];[mix][rest]concat=n=2:v=1[v];[1:a]${box},asplit=2[x][y];[x]atrim=end=${last},asetpts=PTS-STARTPTS,afade=t=in:d=${fade}[p];[y]atrim=start=${last},asetpts=PTS-STARTPTS,afade=t=out:d=${fade}[q];[p][q]amix=inputs=2:normalize=0:duration=first[s]`;
+execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', RAW, '-f', 'f32le', '-ar', String(rate), '-ac', '1', '-i', PCM, '-filter_complex', whole ? join : `[0:v]null[v];[1:a]${box}[s]`, '-map', '[v]', '-map', '[s]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: 'inherit' });
+process.stdout.write(`${out}: ${n} frames in ${((Date.now() - t0) / 1000).toFixed(0)} s, sound at ${rate} Hz\n`);

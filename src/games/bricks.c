@@ -42,16 +42,16 @@ int main() {
         int r = 0; while (row >= 7) { row -= 7; r++; }
         int i = r * 8 + (x >> 4);
         if (wall[i]) {
-          wall[i] = 0; brick(i, 0); left--; score += 6 - r; vy = -vy; buzz = 3; if (playing) note(1, 0x50 + 2 * (5 - r)); bar();
+          wall[i] = 0; brick(i, 0); left--; score += 6 - r; vy = -vy; buzz = 3; note(1, 0x50 + 2 * (5 - r)); bar();
           if (!left) { level++; lay(); bat = 54; held = 1; bar(); }
         }
       }
       if (y >= 116 && y < 121 && vy > 0 && x >= bat - 1 && x <= bat + 21) {
-        vy = -vy; vx = (x - bat - 10) * 4 + (vx >> 2); buzz = 2; if (playing) tone(1, 1100);
+        vy = -vy; vx = (x - bat - 10) * 4 + (vx >> 2); buzz = 2; tone(1, 1100);
         if (abs(vx) < 3) vx = 5;
       }
       if (y > 126) {
-        lives--; if (playing) { noise(1500); wait(12); tone(1, 0); }
+        lives--; noise(1500); wait(12); tone(1, 0);
         held = playing; if (!playing) serve();
         if (!lives) {
           best = max(best, score);

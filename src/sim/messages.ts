@@ -16,6 +16,10 @@ export type ToSim =
   | { t: 'faults'; list: Fault[] }
   | { t: 'flip'; what: 'ram'; bit: number }
   | { t: 'rewind'; on: boolean }
+  /** start a second console, a copy of this one that will not feel these buttons; 0 puts it away */
+  | { t: 'whatif'; alone: number }
+  /** with two consoles: run on to just before the tick that makes them differ in one of these wires, or with `early`, to just before the news of it sets out */
+  | { t: 'until'; nets: number[]; early: boolean }
   | { t: 'sound'; on: boolean }
   /** clip a probe on a wire: its last ticks come with every frame, and the loudspeaker plays it; -1 lets go */
   | { t: 'probe'; net: number }
@@ -48,5 +52,9 @@ export interface SimFrame {
   /** the wire the probe is on, or -1, and what it did in its most recent ticks, newest last */
   probe: number;
   trace: Uint8Array;
+  /** The second console, if there is one: which wires differ (0-255) and which bits of memory, and what is on its screen. */
+  other?: { odd: Uint8Array; ram: Uint8Array; px: Uint8Array; palette: Uint16Array };
 }
-export type FromSim = SimFrame | { t: 'ready' } | { t: 'sound'; samples: Float32Array } | { t: 'error'; message: string };
+export type FromSim = SimFrame | { t: 'ready' }
+  /** `until` has got there: after how many ticks, and which wires are about to differ. None if it gave up. */
+  | { t: 'there'; ticks: number; lands: number[] } | { t: 'sound'; samples: Float32Array } | { t: 'error'; message: string };

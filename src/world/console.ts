@@ -12,7 +12,7 @@ const rounded = (w: number, h: number, r: number, x = 0, y = 0): THREE.Shape => 
 const slab = (s: THREE.Shape, depth: number, bevel = 0, seg = 3, curve = 24) => new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: seg, curveSegments: curve });
 const circle = (x: number, y: number, r: number) => { const p = new THREE.Path(); p.absarc(x, y, r, 0, Math.PI * 2, true); return p; };
 
-export interface ConsoleHooks { stateTex: THREE.Texture; netOf: (pin: string) => number; /** landing pads on the chip, in millimetres from its middle */ pads: { x: number; y: number; side: string }[]; }
+export interface ConsoleHooks { stateTex: THREE.Texture; /** 1 = show what differs between two consoles */ apart: THREE.IUniform; netOf: (pin: string) => number; /** landing pads on the chip, in millimetres from its middle */ pads: { x: number; y: number; side: string }[]; }
 
 /** Shell colours, from the first console inwards: sea green, grape, atomic orange, ice blue, raspberry. */
 const SHELLS = [0x1fae8c, 0x7a55c7, 0xe07a2c, 0x3f8fd6, 0xd0476f];
@@ -43,12 +43,13 @@ export class Handheld {
       fragmentShader: SCREEN_FRAG,
     });
     this.traceMat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: { uState: { value: h.stateTex }, uDay: { value: 1 } },
+      glslVersion: THREE.GLSL3, uniforms: { uState: { value: h.stateTex }, uDay: { value: 1 }, uApart: h.apart },
       vertexShader: 'in float net; flat out float vNet; out float vAlong; in float along; void main(){ vNet = net; vAlong = along; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `precision highp float; flat in float vNet; in float vAlong; uniform sampler2D uState; uniform float uDay; out vec4 c;
+      fragmentShader: `precision highp float; flat in float vNet; in float vAlong; uniform sampler2D uState; uniform float uDay, uApart; out vec4 c;
         void main(){ int n = int(vNet + 0.5); vec4 s = n < 0 ? vec4(0.0) : texelFetch(uState, ivec2(n & 511, n >> 9), 0);
           vec3 copper = vec3(0.105, 0.055, 0.20); vec3 hot = vec3(1.0, 0.62, 0.26);
-          c = vec4(mix(copper, hot, s.r * 0.75) + hot * s.g * 1.2, 1.0); }`,
+          vec3 k = mix(copper, hot, s.r * 0.75) + hot * s.g * 1.2;
+          c = vec4(mix(k * (1.0 - 0.7 * uApart), vec3(0.35, 1.0, 0.95) * 2.4, s.b * uApart), 1.0); }`,
     });
     this.board(h); this.chip(h.pads); this.screen(); this.buttons(); this.body(); this.cartridge();
     this.label = this.cartLabel();
@@ -246,7 +247,7 @@ export class Handheld {
     this.add(slab(x, 1.9, 0.6, 4), sand, 0, 0, 0, pad); this.add(new THREE.CylinderGeometry(8, 8, 6, 24).rotateX(Math.PI / 2), sand, 0, 0, -3.4, pad);
     const dish = this.add(new THREE.SphereGeometry(6, 32, 8, 0, Math.PI * 2, 0, 0.5), sand, 0, 0, -2.95, pad); dish.rotation.x = Math.PI / 2;
     for (let i = 0; i < 4; i++) { const o = new THREE.Object3D(); this.caps.push(o); this.capZ.push(0); }
-    const round = (mat: THREE.Material, px: number, py: number) => { const g = new THREE.Group(); g.position.set(px, py, Z.front + 0.6); this.group.add(g); this.add(new THREE.CylinderGeometry(5.9, 6, 7, 40).rotateX(Math.PI / 2), mat, 0, 0, -1.6, g); const d = this.add(new THREE.SphereGeometry(10.2, 40, 10, 0, Math.PI * 2, 0, 0.617), mat, 0, 0, -6.45, g); d.rotation.x = Math.PI / 2; this.caps.push(g); this.capZ.push(g.position.z); };
+    const round = (mat: THREE.Material, px: number, py: number) => { const g = new THREE.Group(); g.position.set(px, py, Z.front + 0.6); this.group.add(g); this.add(new THREE.CylinderGeometry(5.9, 6, 7, 96).rotateX(Math.PI / 2), mat, 0, 0, -1.6, g); const d = this.add(new THREE.SphereGeometry(10.2, 96, 16, 0, Math.PI * 2, 0, 0.617), mat, 0, 0, -6.45, g); d.rotation.x = Math.PI / 2; this.caps.push(g); this.capZ.push(g.position.z); };
     round(coral, BUTTONS.x + 6.6, BUTTONS.y + 4.4); round(sun, BUTTONS.x - 6.6, BUTTONS.y - 4.4);
     for (const px of [6.5, -6.5]) { const m = this.add(slab(rounded(8.2, 3.2, 1.6), 1.2, 0.35, 3), sand, px, -57, Z.front + 0.1); this.caps.push(m); this.capZ.push(m.position.z); }
   }
