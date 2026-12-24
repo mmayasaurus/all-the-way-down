@@ -43,6 +43,8 @@ import { FULL, paceAt, secondOf } from './world/time.ts';
 import { Tour } from './world/tour.ts';
 
 const NARROW = 720;
+/** Do panels open beside the picture, rather than under it? A small phone on its side has no room under it. */
+const beside = () => innerWidth > NARROW || (innerWidth > 560 && innerHeight < 480);
 const app = document.getElementById('app')!;
 const loading = document.createElement('div');
 loading.className = 'load';
@@ -210,7 +212,15 @@ async function start() {
     },
   });
   /** what the visitor had in the console before the repair shop needed it */
-  let before: { cart: Cart; built: Program['built']; cuts: [number, number][]; wait: number } | undefined;
+  let before:
+    | {
+        cart: Cart;
+        built: Program['built'];
+        cuts: [number, number][];
+        wait: number;
+        /** the address, if their own program is in it */ code: string;
+      }
+    | undefined;
   /** what the visitor had in the console before a tour borrowed it */
   let own: [Cart, Program['built']] | undefined;
   let guide: Journey = tour;
@@ -298,7 +308,13 @@ async function start() {
     },
     frame: (wires) => frameWires(wires),
     bench: (j, n) => {
-      const mine = before ?? { cart: program.cart, built: program.built, cuts: cuts(), wait: breaker.patience };
+      const mine = before ?? {
+        cart: program.cart,
+        built: program.built,
+        cuts: cuts(),
+        wait: breaker.patience,
+        code: /^#code=[\w-]+/.exec(location.hash)?.[0] ?? '',
+      };
       halt();
       breaker.keep([]);
       paused = rushing = false;
@@ -338,6 +354,7 @@ async function start() {
         for (const c of mine.cuts) breaker.cut(...c);
       };
       insert(mine.cart, mine.built);
+      if (mine.code) history.replaceState(null, '', mine.code);
       if (mine.cuts.length) staged = { cuts: mine.cuts, wait: mine.wait, from: last?.clocks ?? 0, lost: cut };
     },
     leave: () => {
@@ -391,7 +408,7 @@ async function start() {
     if (!(x1 > x0)) return;
     // They have to fit in the part of the window that is free: beside the panel, or on a phone between the two screens and the panel, and clear of the depth gauge.
     const r = repair.panel.getBoundingClientRect(),
-      wide = innerWidth > NARROW,
+      wide = beside(),
       m = hud.mini.getBoundingClientRect(),
       top = wide || m.top > innerHeight / 3 ? 0 : m.bottom,
       foot = wide || !r.height ? innerHeight - 80 : r.top;
@@ -694,7 +711,7 @@ async function start() {
   const shift = { x: 0, y: 0 };
   function slide(dt: number) {
     const r = document.querySelector<HTMLElement>('.panel:not([hidden])')?.getBoundingClientRect(),
-      wide = innerWidth > NARROW,
+      wide = beside(),
       k = 1 - Math.exp(-dt * 7);
     const x = !wide ? 0 : r ? r.right / 2 : innerHeight < 480 ? innerWidth * 0.1 : 0,
       y = wide ? 0 : r ? (r.top - innerHeight) / 2 : -innerHeight * 0.115;

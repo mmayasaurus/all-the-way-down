@@ -415,7 +415,7 @@ button {
   font-weight: 460;
   opacity: 0.85;
 }
-@media (max-width: 720px) {
+@media (max-width: 560px), (max-width: 720px) and (min-height: 480px) {
   .trips {
     bottom: calc(60px + env(safe-area-inset-bottom));
   }
@@ -445,7 +445,7 @@ button {
     bottom: calc(var(--gap) + 190px);
   }
 }
-@media (min-width: 960px) and (max-width: 1320px), (min-width: 721px) and (max-width: 959px) and (max-height: 499px) {
+@media (min-width: 960px) and (max-width: 1320px), (min-width: 560.1px) and (max-width: 959px) and (max-height: 499px) {
   .hint:not(.long) {
     left: auto;
     right: calc(var(--gap) + 170px);
@@ -531,7 +531,7 @@ button {
   margin: 0;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 560px), (max-width: 720px) and (min-height: 480px) {
   .tools {
     right: 0;
     left: 0;
@@ -835,7 +835,7 @@ button > * {
 .toll b {
   font-size: 21px;
 }
-@media (max-width: 720px) {
+@media (max-width: 560px), (max-width: 720px) and (min-height: 480px) {
   .breaker {
     bottom: calc(60px + env(safe-area-inset-bottom));
     padding-bottom: 12px;
@@ -856,7 +856,7 @@ button > * {
     visibility: hidden;
   }
 }
-@media (max-width: 720px) and (max-height: 780px) {
+@media (max-width: 560px) and (max-height: 780px), (max-width: 720px) and (min-height: 480px) and (max-height: 780px) {
   .breaker .fine,
   .breaker .fine + .truth {
     display: none;
@@ -1082,7 +1082,7 @@ button > * {
 .editor .row {
   margin-top: 11px;
 }
-@media (max-width: 720px) {
+@media (max-width: 560px), (max-width: 720px) and (min-height: 480px) {
   .shelf {
     bottom: calc(60px + env(safe-area-inset-bottom));
   }
@@ -1229,7 +1229,7 @@ button > * {
 .about a {
   color: var(--sun);
 }
-@media (max-width: 720px) {
+@media (max-width: 560px), (max-width: 720px) and (min-height: 480px) {
   .editor .row,
   .vars {
     flex-wrap: nowrap;
@@ -1245,7 +1245,7 @@ button > * {
     flex: none;
   }
 }
-@media (max-width: 720px) {
+@media (max-width: 560px), (max-width: 720px) and (min-height: 480px) {
   .about {
     bottom: calc(60px + env(safe-area-inset-bottom));
     max-height: 66vh;
@@ -1257,7 +1257,7 @@ button > * {
 }
 
 /* a phone on its side */
-@media (max-height: 480px) and (min-width: 721px) {
+@media (max-height: 479.9px) and (min-width: 560.1px) {
   .caption {
     width: 40vw;
     font-size: 14.5px;
@@ -1314,4 +1314,22 @@ button > * {
   text-align: center;
   padding: 0 24px;
   font-weight: 600;
+}
+
+/* The smallest of them: a phone on its side with less than 720 pixels. Everything moves a little closer. */
+@media (min-width: 560.1px) and (max-width: 720px) and (max-height: 479.9px) {
+  .hint:not(.long) {
+    right: var(--gap);
+  }
+  .panel.breaker {
+    width: 19.5rem;
+    font-size: 14px;
+  }
+  .mini.two {
+    gap: 12px;
+  }
+  .mini.two canvas {
+    width: 74px;
+    height: 74px;
+  }
 }

@@ -526,6 +526,21 @@ const cases: Record<string, () => Promise<void>> = {
       s = await state(p);
     ok('the console comes back as it was left', none && back && s.cart === 'blocks', `${s.cart}, ${s.cuts} cuts, ${own}`);
     await p.close();
+    // So does a program of their own, and its address.
+    const link = await code(mine);
+    p = await open(link);
+    await press(p, 'Fix');
+    await take(p, 'Take the first one');
+    await until(p, 'running');
+    await press(p, 'Fix');
+    await p.waitForTimeout(1500);
+    const program = await state(p);
+    ok(
+      'and so does their own program',
+      program.title === 'Mine' && program.hash === link,
+      `${program.title}, ${program.hash.slice(0, 20)}`,
+    );
+    await p.close();
     // Damage that was lit before the job is not lit during it.
     p = await open();
     await press(p, 'Break');
