@@ -81,7 +81,7 @@ export function describe(v: View): Words {
   if (w > 0.11)
     return {
       title: 'A game console made of 1s and 0s',
-      body: `The plastic is pretend. The chip is not: it is a finished design for a real process, with ${Math.round(countTransistors(v.layout) / 1000)},000 transistors in its logic and memory, and the game is running on its gates right now.`,
+      body: `The plastic is pretend. The chip is not: it is a finished design for a real process, over ${Math.floor(countTransistors(v.layout) / 1000)},000 transistors, and the game is running on its gates right now.`,
     };
   if (w > 0.017) {
     if (Math.abs(t.x / MM - SCREEN.x) < SCREEN.size / 2 && Math.abs(t.y / MM - SCREEN.y) < SCREEN.size / 2 && w < 0.06)
