@@ -21,6 +21,9 @@ export class Speaker {
   private volume: GainNode | undefined;
 
   async start(): Promise<void> {
+    try { await this.open(); } catch (e) { void this.ctx?.close(); this.ctx = this.node = this.volume = undefined; throw e; }
+  }
+  private async open(): Promise<void> {
     if (this.ctx) { await this.ctx.resume(); this.volume!.gain.setTargetAtTime(0.16, this.ctx.currentTime, 0.05); return; }
     const ctx = (this.ctx = new AudioContext({ sampleRate: 48000 })), url = URL.createObjectURL(new Blob([PLAYER], { type: 'text/javascript' }));
     try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }

@@ -28,30 +28,38 @@ export function lower(prog: Program): Lowered {
   if (!main) throw new CompileError('every program needs a main() function', { line: 1, col: 1 });
 
   // Only keep what main can reach.
-  const callGraph = new Map<string, Set<string>>(), callSites = new Map<string, number>(), usedGlobals = new Set<string>();
+  const callGraph = new Map<string, Map<string, number>>(), callSites = new Map<string, number>(), usedGlobals = new Set<string>();
   const size = new Map<string, number>();
   const scan = (name: string) => {
     if (callGraph.has(name)) return;
-    const calls = new Set<string>(); callGraph.set(name, calls);
+    const calls = new Map<string, number>(); callGraph.set(name, calls);
     let n = 0;
     walk(fnByName.get(name)!.body, (e) => {
       n++;
       const callee = e.k === 'call' ? e.name : e.k === 'bin' && e.op === '/' ? '__div' : e.k === 'bin' && e.op === '%' ? '__mod'
         : e.k === 'assign' && e.op === '/' ? '__div' : e.k === 'assign' && e.op === '%' ? '__mod' : undefined;
-      if (callee && fnByName.has(callee)) { calls.add(callee); callSites.set(callee, (callSites.get(callee) ?? 0) + 1); }
+      if (callee && fnByName.has(callee)) { calls.set(callee, (calls.get(callee) ?? 0) + 1); callSites.set(callee, (callSites.get(callee) ?? 0) + 1); }
       if (e.k === 'id' && globalByName.has(e.name)) usedGlobals.add(e.name);
     });
     size.set(name, n);
-    for (const c of calls) scan(c);
+    for (const c of calls.keys()) scan(c);
   };
   scan('main');
   const recursive = new Set<string>();
   for (const f of callGraph.keys()) {
-    const seen = new Set<string>(), todo = [...callGraph.get(f)!];
-    while (todo.length) { const x = todo.pop()!; if (seen.has(x)) continue; seen.add(x); todo.push(...callGraph.get(x)!); }
+    const seen = new Set<string>(), todo = [...callGraph.get(f)!.keys()];
+    while (todo.length) { const x = todo.pop()!; if (seen.has(x)) continue; seen.add(x); todo.push(...callGraph.get(x)!.keys()); }
     if (seen.has(f)) recursive.add(f);
   }
-  const inlineable = (f: string) => f !== 'main' && !recursive.has(f) && (size.get(f)! <= 16 || (callSites.get(f) === 1 && size.get(f)! <= 120));
+  // Small functions are copied into the code that calls them. What counts is their size once their own calls have
+  // been copied in too, or a chain of little functions that each call the last one twice would never end.
+  const grown = new Map<string, number>();
+  const inlineable = (f: string): boolean => f !== 'main' && !recursive.has(f) && (size.get(f)! <= 16 && full(f) <= 60 || callSites.get(f) === 1 && size.get(f)! <= 120 && full(f) <= 600);
+  const full = (f: string): number => {
+    let n = grown.get(f); if (n !== undefined) return n;
+    n = size.get(f)!; for (const [g, times] of callGraph.get(f)!) if (inlineable(g)) n += times * full(g);
+    grown.set(f, n); return n;
+  };
 
   // Lay out memory. Address 0 holds a jump to the code, then data (small things first, because the
   // first 2 KB can be reached in one instruction), then code. Zeroed arrays sit at the very top.
@@ -83,10 +91,7 @@ export function lower(prog: Program): Lowered {
     const el = elem(g.t), n = sizeOf(el);
     align(g.t.k === 'arr' && (g.words || n === 4) ? 4 : n);
     if (g.words) { addr.set(g.name, bytes.length); for (const w of g.words) put(w, 4); }
-    else if (g.t.k === 'arr' && g.init?.k === 'str' && el.k === 'char') {
-      addr.set(g.name, bytes.length);
-      for (let i = 0; i < g.t.n; i++) bytes.push(g.init.v.charCodeAt(i) & 255 || 0);
-    } else {
+    else {
       const vals = (g.list ?? (g.init ? [g.init] : [])).map(constVal), count = sizeOf(g.t) / n;   // may add strings
       if (vals.length > count) throw new CompileError(`too many values for ${typeName(g.t)}`, g);
       align(n); addr.set(g.name, bytes.length);
@@ -365,8 +370,12 @@ export function lower(prog: Program): Lowered {
           emit({ k: 'frame', d, slot });
           scope.set(s.name, { k: 'mem', base: d, off: 0, t: s.t });
           if (s.t.k === 'arr') {
-            const el = s.t.of, n = sizeOf(el);
-            (s.list ?? []).forEach((x, i) => emit({ k: 'store', w: widthOf(el), a: value(x).o, base: d, off: i * n }));
+            if (s.init) throw new CompileError('an array starts with a list of values in braces', s);
+            const el = elem(s.t), n = sizeOf(el), list = s.list; if (!list) return;
+            // Clear it first, a word at a time, unless every element is about to be written anyway.
+            const zero = (x: Ex) => x.k === 'num' && x.v === 0, bytes = sizeOf(s.t), clear = list.length * n < bytes || list.some(zero);
+            if (clear) for (let o = 0; o < bytes; o += 4) emit({ k: 'store', w: 'w', a: { c: 0 }, base: d, off: o });
+            list.forEach((x, i) => { if (!clear || !zero(x)) emit({ k: 'store', w: widthOf(el), a: value(x).o, base: d, off: i * n }); });
             return;
           }
         } else scope.set(s.name, { k: 'reg', v: v(s.name), t: s.t });

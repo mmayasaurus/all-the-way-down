@@ -39,7 +39,30 @@ test('a compiled program gets its sums right, and the memory map finds them', as
   expect(word(at('half'), 2)).toBe(65536 - 12345);
 });
 
-test.each([['void main() { x = 1; }', 1], ['void main() {\n  int a = ;\n}', 2], ['int f() { return 1; }', 0]])('mistakes are reported, not run: %s', (source, line) => {
+test('names, constants and starting values behave as they do in C', async () => {
+  const made = compile(`
+int out[12];
+int add(int A, int B) { return A + B; }               // A and B are also names of buttons
+int five() { const int n = 5; return n; }
+int count() { int n = 3; n = n + 4; return n; }        // not the same n
+void dirty() { int junk[16]; for (int i = 0; i < 16; i++) junk[i] = -1; out[11] += junk[3]; }
+void main() {
+  out[0] = add(2, 3); out[1] = five() * 10 + count();
+  dirty(); { int a[8] = { 7 }; int s = 0; for (int i = 0; i < 8; i++) s += a[i]; out[2] = s; }
+  dirty(); { char w[6] = "hey"; out[3] = w[0] + w[2] * 256 + w[3] + w[4] + w[5]; }
+  dirty(); { short g[2][3] = { { 1 }, { 2, 3 } }; out[4] = g[0][0] + g[0][1] * 10 + g[1][0] * 100 + g[1][1] * 1000 + g[1][2]; }
+  { const int A = 40; { int A = 2; out[5] = A; } out[6] = A; }
+  while (1) { }
+}`), { sim } = await play(made.bytes, 400_000), file = gunzipSync(readFileSync('public/chip/layout.bin.gz')), map = new MemoryMap(chip, new Layout(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer));
+  const a = made.symbols.find((s) => s.name === 'out')!.addr;
+  expect([0, 1, 2, 3, 4, 5, 6].map((i) => map.read(sim.ram, a + i * 4, 4))).toEqual([5, 57, 7, 104 + 121 * 256, 3201, 2, 40]);
+});
+test('a chain of little functions does not blow up', () => {
+  let src = 'int f0(int x) { return x + 1; }\n'; for (let i = 1; i < 24; i++) src += `int f${i}(int x) { return f${i - 1}(x) + f${i - 1}(x); }\n`;
+  const t = performance.now(); compile(`${src}int r; void main() { r = f23(1); }`); expect(performance.now() - t).toBeLessThan(1500);
+});
+
+test.each([['void main() { x = 1; }', 1], ['void main() {\n  int a = ;\n}', 2], ['int f() { return 1; }', 0], ['const', 1], ['void main() { const int n; }', 1], ['void main() { int a[2] = { 1, 2, 3 }; }', 1]])('mistakes are reported, not run: %s', (source, line) => {
   let caught: unknown; try { compile(source); } catch (e) { caught = e; }
   expect(caught).toBeInstanceOf(CompileError); if (line) expect((caught as CompileError).line).toBe(line);
 });

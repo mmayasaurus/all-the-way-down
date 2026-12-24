@@ -81,21 +81,21 @@ function fast(n: number) {
   const N = sim.nets.length, samples = Math.min(SAMPLES, Math.max(1, n));
   sum.fill(0); flips.fill(0);
   const t0 = performance.now();
-  let done = 0;
+  let done = 0, taken = 0;
   for (let s = 0; s < samples; s++) {
     // Two neighbouring clocks per sample, so that "how busy" means "how often does it flip per clock".
     const upto = Math.floor(((s + 1) * n) / samples);
     while (done < upto) {
       if (upto - done === 1) { sim.settle(); before.set(sim.nets); tick(); done++; break; }
       tick(); done++;
-      if ((done & 1023) === 0 && performance.now() - t0 > patience) { n = done; owed = 0; s = samples; break; }
+      if ((done & 1023) === 0 && performance.now() - t0 > patience) { n = done; owed = 0; break; }
     }
-    sim.settle();
+    sim.settle(); taken++;
     const nets = sim.nets;
     for (let i = 0; i < N; i++) { sum[i] += nets[i]; flips[i] += nets[i] ^ before[i]; }
-    if (!n) break;
+    if (done >= n) break;                                            // nothing to do, or out of time
   }
-  const level = new Uint8Array(N), busy = new Uint8Array(N), k = 255 / (n ? samples : 1);
+  const level = new Uint8Array(N), busy = new Uint8Array(N), k = 255 / taken;
   for (let i = 0; i < N; i++) { level[i] = Math.min(255, sum[i] * k); busy[i] = n ? Math.min(255, flips[i] * k) : 0; }
   for (const c of sim.clockNets) { level[c] = n ? 128 : level[c]; busy[c] = n ? 255 : 0; }
   shown.set(sim.nets); flash.fill(0); phase = 1;
@@ -146,6 +146,7 @@ function slow(dt: number) {
 }
 
 function frame(filming?: number) {
+  if (asleep) return;
   const now = performance.now(), dt = filming ?? Math.min(0.05, (now - last) / 1000); last = now; patience = filming ? Infinity : 24;
   for (let i = 0; i < 8; i++) sim.nets[sim.keyNets[i]] = (keys >> i) & 1;
   let r: { level: Uint8Array; busy: Uint8Array; done: number };
@@ -159,8 +160,10 @@ function frame(filming?: number) {
   if (sound && outN) { const samples = out.slice(0, outN); outN = 0; send({ t: 'sound', samples }, [samples.buffer]); }
 }
 
+/** Messages are dealt with strictly in order, even the ones that take a while. */
+let queue = Promise.resolve(), asleep = false;
 self.onmessage = (e: MessageEvent<ToSim>) => {
-  handle(e.data).catch((err: unknown) => send({ t: 'error', message: err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err) }));
+  queue = queue.then(() => handle(e.data)).catch((err: unknown) => send({ t: 'error', message: err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err) }));
 };
 
 async function handle(m: ToSim) {
@@ -172,6 +175,7 @@ async function handle(m: ToSim) {
       pcNets = Array.from({ length: 13 }, (_, i) => m.chip.nets.indexOf(`u_core.pc[${i}]`));
       boot(m.program); last = performance.now(); timer = setInterval(() => frame(), 1000 / 60); send({ t: 'ready' }); break;
     }
+    case 'sleep': asleep = m.on; last = performance.now(); break;
     case 'advance': clearInterval(timer); frame(m.dt); break;
     case 'cart': boot(m.program); break;
     case 'pace': hz = m.hz; watch = m.watch; break;

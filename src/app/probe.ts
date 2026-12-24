@@ -3,7 +3,7 @@ import { type Chip, drivers } from '../sim/chip.ts';
 import { clockTree } from '../sim/gatesim.ts';
 import type { SimFrame, ToSim } from '../sim/messages.ts';
 import type { Hud } from '../ui/hud.ts';
-import { blockOf, wordsFor } from '../ui/words.ts';
+import { blockOf, withArticle, wordsFor } from '../ui/words.ts';
 import { type Atlas, toView } from '../world/atlas.ts';
 import type { Die } from '../world/die/die.ts';
 import type { Dive } from '../world/dive.ts';
@@ -55,7 +55,7 @@ export class Probe {
     const { chip, die } = this.p;
     if (this.clocks.has(net)) return '<i class="hot"></i><b>The clock</b>, up and down 245,760 times a second';
     const d = this.drivers[net], from = d && chip.cells[d[0]], high = die.volts[net] > 127, n = this.feeds[net];
-    const source = from ? `from a ${wordsFor(chip, from).name.toLowerCase().replace(/^(nand|nor|and|or|not)\b/, (m) => m.toUpperCase())} in ${blockOf(chip, from.m)[0]}` : 'from outside the chip';
+    const source = from ? `from ${withArticle(wordsFor(chip, from).name)} in ${blockOf(chip, from.m)[0]}` : 'from outside the chip';
     return `<i class="${high ? 'hot' : ''}"></i><b>${high ? 1 : 0}</b> ${source}, to ${n} ${n === 1 ? 'gate' : 'gates'}`;
   }
   private gate(x: number, y: number): string | undefined {

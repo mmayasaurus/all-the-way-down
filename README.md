@@ -9,7 +9,7 @@ board. On the board is a chip. In the chip are wires, then gates, then transisto
 the atoms is not silicon.
 
 The chip is a finished design for a real 130-nanometre process: a small RISC-V computer with
-763,000 transistors. The game on the screen runs on its gates, all of them, right there in the page.
+763,000 transistors, most of them in its memory. The game on the screen runs on its gates, all of them, right there in the page.
 The wires that light up are the wires that are at 1. Cut a transistor and the game breaks.
 
 ## Things to try
@@ -32,7 +32,7 @@ The wires that light up are the wires that are at 1. Cut a transistor and the ga
 | --- | --- |
 | The processor, written for this in Verilog and laid out with open tools | The console, its circuit board and the package. Only the wiring between them matches the chip's pins |
 | Every wire, contact and transistor on the chip, in its place and at its size | The colours |
-| Every 1 and 0, on every wire and in every memory cell | Electrons are dots: far too few, far too slow |
+| Every 1 and 0, on every wire and in every memory cell. The logic is worked out gate by gate; the memory blocks are kept as a list of bits | Electrons are dots: far too few, far too slow |
 | The order in which gates switch, and how long each takes, from the timing analysis of the layout | The shape of the silicon *under* each transistor. A layout is flat, so the depth is a typical profile |
 | What happens when you cut a transistor, worked out from the ones that are left | The atoms are tidier than nature, and there is probably no console in them |
 

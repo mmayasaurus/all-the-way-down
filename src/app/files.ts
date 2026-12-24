@@ -14,7 +14,9 @@ async function unpack(r: Response): Promise<ArrayBuffer> {
 export async function loadChip(): Promise<{ chip: Chip; layout: ArrayBuffer; delay: ArrayBuffer }> {
   const [chip, layout, delay] = await Promise.all([
     grab('chip/logic.json').then((r) => r.json() as Promise<Chip>), grab('chip/layout.bin.gz').then(unpack), grab('chip/delay.bin').then((r) => r.arrayBuffer()),
-    document.fonts.load('600 40px "Recursive Variable"'), document.fonts.load('900 40px "Recursive Variable"')]);
+    // Lettering on the console is drawn with this typeface. If it will not come, another will do.
+    ...[600, 900].map((w) => document.fonts.load(`${w} 40px "Recursive Variable"`).catch(() => [])),
+  ]);
   return { chip, layout, delay };
 }
 /** Transistors known to make a visible mess when cut: [placed cell, transistor]. Found by scripts/breaks.ts. */

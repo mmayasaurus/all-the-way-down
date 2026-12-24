@@ -69,8 +69,8 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .source[hidden] { display: none; }
 .source code { display: block; width: fit-content; max-width: 100%; margin-top: 3px; padding: 3px 9px; border-radius: 6px; background: #ffffff14; color: #ffd08a; font: inherit; font-variation-settings: "MONO" 1, "CASL" 0.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.mini { right: var(--gap); bottom: var(--gap); width: 132px; opacity: 0; transform: translateY(8px); transition: opacity 0.4s, transform 0.4s; pointer-events: none; text-align: right; font-size: 12.5px; font-weight: 520; }
-.mini.on { opacity: 1; transform: none; pointer-events: auto; }
+.mini { right: var(--gap); bottom: var(--gap); width: 132px; opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity 0.4s, transform 0.4s, visibility 0.4s; pointer-events: none; text-align: right; font-size: 12.5px; font-weight: 520; }
+.mini.on { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
 .mini canvas { display: block; width: 132px; height: 132px; image-rendering: pixelated; border-radius: 9px; background: #000; box-shadow: 0 0 0 3px #0b0d11, 0 0 0 4px rgb(255 255 255 / 0.14); }
 .mini span { display: block; margin-top: 8px; opacity: 0.75; }
 
@@ -116,7 +116,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .panel .row button:first-child:hover { background: #ff8674; }
 .panel .row button[hidden] { display: none; }
 .breaker { left: var(--gap); bottom: var(--gap); width: min(26rem, calc(100vw - 2 * var(--gap))); }
-.busy .caption { opacity: 0; pointer-events: none; }
+.busy .caption { opacity: 0; visibility: hidden; pointer-events: none; }
 .busy .caption button { pointer-events: none; }
 .truth { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 9px; font-size: 12.5px; font-variation-settings: "MONO" 1, "CASL" 0; }
 .truth i { font-style: normal; width: 21px; text-align: center; border-radius: 5px; background: #ffffff14; line-height: 1.35; padding: 2px 0; }

@@ -25,19 +25,26 @@ export const BLOCKS: Record<string, [name: string, what: string]> = {
 type Kind = [match: RegExp, name: string, rule: string];
 /** Cell names in the foundry's library say what they do, once you can read them. */
 const KINDS: Kind[] = [
-  [/^edf|^df|^sdf/, 'One bit of memory', 'Each time the clock ticks, this flip-flop copies its input and holds on to it until the next tick.'],
-  [/^inv/, 'NOT gate', 'It says the opposite of what it hears.'],
+  [/^edf/, 'One bit of memory', 'When the clock ticks and its DE input is 1, this flip-flop copies its D input. The rest of the time it holds on to what it has.'],
+  [/^df|^sdf/, 'One bit of memory', 'Each time the clock ticks, this flip-flop copies its input and holds on to it until the next tick.'],
+  [/^(inv|bufinv)/, 'NOT gate', 'It says the opposite of what it hears.'],
   [/^clkinv/, 'NOT gate', 'It says the opposite of what it hears.'],
   [/^clkbuf|^clkdlybuf/, 'Clock repeater', 'It hears the clock and says it again, louder, so that it reaches everywhere at once.'],
   [/^(dly|buf|ebuf)/, 'Repeater', 'It repeats what it hears, louder, for the next stretch of wire.'],
+  [/^nand\d+b/, 'NAND gate', 'Its output is 0 only when every input is 1, but an input whose name ends in N is heard upside down.'],
+  [/^nor\d+b/, 'NOR gate', 'Its output is 1 only when every input is 0, but an input whose name ends in N is heard upside down.'],
+  [/^and\d+b/, 'AND gate', 'Its output is 1 only when every input is 1, but an input whose name ends in N is heard upside down.'],
+  [/^or\d+b/, 'OR gate', 'Its output is 1 when any input is 1, but an input whose name ends in N is heard upside down.'],
   [/^nand2/, 'NAND gate', 'Its output is 0 only when both inputs are 1. You could build the whole chip out of just these.'],
   [/^nand/, 'NAND gate', 'Its output is 0 only when every input is 1.'],
   [/^nor/, 'NOR gate', 'Its output is 1 only when every input is 0.'],
   [/^and/, 'AND gate', 'Its output is 1 only when every input is 1.'],
   [/^or/, 'OR gate', 'Its output is 1 when any input is 1.'],
   [/^xnor/, 'Same? gate', 'Its output is 1 when its inputs match.'],
+  [/^xor3/, 'Odd? gate', 'Its output is 1 when an odd number of its inputs are 1. Adding three bits starts here.'],
   [/^xor/, 'Different? gate', 'Its output is 1 when its inputs differ. Adding starts here.'],
   [/^mux4/, 'Four-way switch', 'Two inputs choose which of the other four gets through.'],
+  [/^mux2i/, 'Two-way switch', 'One input chooses which of the other two gets through, and it comes out upside down.'],
   [/^mux2/, 'Two-way switch', 'One input chooses which of the other two gets through.'],
   [/^ha/, 'Half adder', 'It adds two bits: 1 + 1 = 10.'],
   [/^fa/, 'Full adder', 'It adds three bits and says how many were 1.'],
@@ -58,6 +65,8 @@ export function wordsFor(chip: Chip, c: Cell): { name: string; rule: string } {
   const w = cellWords(chip.types[c.t].name); if (w.name !== 'Clock repeater') return w;
   clocks ??= clockTree(chip); return c.p?.some((n) => clocks!.has(n)) ? w : cellWords('buf');
 }
+/** 'a NOR gate', 'an AND gate', 'a repeater' */
+export function withArticle(name: string): string { const n = /^[A-Z]{2,}\b/.test(name) ? name : name.toLowerCase(); return `${/^[aeo]/i.test(n) ? 'an' : 'a'} ${n}`; }
 export function blockOf(chip: Chip, m: number): [string, string] { return BLOCKS[chip.modules[m]] ?? BLOCKS[chip.modules[m]?.split('.')[0]] ?? BLOCKS.top; }
 
 export function size(m: number): string {

@@ -22,7 +22,7 @@ const through = async (data: Uint8Array<ArrayBuffer>, s: CompressionStream | Dec
 export async function toLink(source: string): Promise<string> { return `#code=${b64(await through(new TextEncoder().encode(source), new CompressionStream('deflate-raw')))}`; }
 export async function fromLink(hash: string): Promise<string | undefined> {
   const m = /^#code=([\w-]+)$/.exec(hash); if (!m || m[1].length > 60000) return undefined;
-  try { return new TextDecoder().decode(await through(unb64(m[1]), new DecompressionStream('deflate-raw'))); } catch { return undefined; }
+  try { const s = new TextDecoder().decode(await through(unb64(m[1]), new DecompressionStream('deflate-raw'))); return s.length > 200_000 ? undefined : s; } catch { return undefined; }
 }
 /** The first comment names the program. */
 export const titleOf = (source: string): string => (/^\s*\/\/\s*([^\n:.,]{1,18})/.exec(source)?.[1] ?? 'yours').trim();
@@ -57,8 +57,13 @@ export class Editor {
     this.panel.append(this.host, this.status, this.now, this.vars, bar); parent.append(this.panel);
   }
 
-  /** Show a program without running it (it already is). */
-  open(source: string): void { this.source = source; this.quiet = true; this.setSource?.(source); this.quiet = false; this.build(false); }
+  /** what was last put in the editor, or last ran from it */
+  private settled: string | undefined;
+  /** Show a program without running it (it already is). Half-finished work on the same program is left alone. */
+  open(source: string): void {
+    if (source === this.settled) return;
+    this.settled = this.source = source; this.quiet = true; this.setSource?.(source); this.quiet = false; this.build(false);
+  }
 
   async show(on: boolean): Promise<void> {
     this.panel.hidden = !on; if (!on || this.view) return;
@@ -95,7 +100,7 @@ export class Editor {
       const p = (this.program = compile(this.source)); this.mark?.(1, undefined, 1);
       this.status.classList.remove('bad');
       this.status.textContent = `${p.bytes.length.toLocaleString('en')} of 8,192 bytes, compiled in ${Math.max(1, Math.round(performance.now() - t0))} ms.`;
-      this.list(p); if (run) this.hooks.run(p);
+      this.list(p); if (run) { this.settled = this.source; this.hooks.run(p); }
     } catch (e) {
       if (!(e instanceof CompileError)) throw e;
       this.status.classList.add('bad'); this.status.textContent = `Line ${e.line}: ${e.message}.`; this.mark?.(e.line, e.message, e.col);

@@ -75,15 +75,13 @@ export class Dive {
     this.anchor = { nx, ny }; this.goto = undefined; this.flight = undefined;
   }
   /** Forget the pointer and head for a place instead. */
-  aim(at: { x: number; y: number } | undefined): void { this.anchor = undefined; this.goto = at; }
+  aim(at: { x: number; y: number } | undefined): void { this.anchor = undefined; this.flight = undefined; this.goto = at; }
   private goto: { x: number; y: number } | undefined;
   /**
    * Fly somewhere. Like a real flight, it climbs first if the place is far away, then comes down on it.
    */
   visit(at: { x: number; y: number }, dist: number): void { this.flight = { at, dist, top: Math.max(dist, Math.hypot(at.x - this.rig.target.x, at.y - this.rig.target.y) * 1.6), down: false }; this.goto = undefined; this.anchor = undefined; this.vx = this.vy = 0; }
   private flight: { at: { x: number; y: number }; dist: number; top: number; down: boolean } | undefined;
-  get flying(): boolean { return !!this.flight; }
-  land(): void { this.flight = undefined; }
   pan(dx: number, dy: number, height: number): void {
     this.goto = undefined; this.flight = undefined;
     const k = this.rig.pixel(height), c = Math.cos(this.rig.yaw), s = Math.sin(this.rig.yaw), y = dy / Math.max(0.35, Math.cos(this.rig.pitch));

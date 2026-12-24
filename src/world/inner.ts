@@ -40,7 +40,6 @@ export class Inner {
       if (broken) for (let k = 0; k < c.pins; k++) if (type.pins[k][1] === 'o') set(map[base + k], v[k] * 255);
     }
   }
-  forget(): void { this.seen.clear(); }
 
   break(inst: number, fet: number, how: Damage): void {
     const d = this.broken.get(inst) ?? this.broken.set(inst, new Map()).get(inst)!;

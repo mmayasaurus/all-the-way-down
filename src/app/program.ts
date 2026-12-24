@@ -24,6 +24,8 @@ export class Program {
   }
   static own(source: string): Cart { return { id: 'own', title: titleOf(source), source, a: '#274a86', b: '#67b7d1', how: 'Your own program.' }; }
 
+  /** Is this where a program goes when main() is over? */
+  finished(pc: number): boolean { return this.built.words[pc >> 2] === 0x00100073; }
   /** Which line of the source is the processor on? `code` is that line, if it is one the player can read. */
   whereIs(pc: number): { what: string; code: string } {
     const l = this.built.lines[pc >> 2], title = this.cart.title; if (!l || pc < this.built.codeStart) return { what: 'Getting started', code: '' };

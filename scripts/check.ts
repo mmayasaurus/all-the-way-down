@@ -43,6 +43,24 @@ ok('the link opens the same program', !!theirs && theirs === mineText); await ot
 await press('Code');
 
 for (const name of ['Games', 'Break', 'About']) { await press(name); await page.waitForTimeout(400); const open = await page.locator('.panel:not([hidden])').count(); await press(name); await page.waitForTimeout(300); const shut = await page.locator('.panel:not([hidden])').count(); ok(`${name} opens and closes`, open === 1 && shut === 0, `${open}, ${shut}`); }
+// Pick a cartridge with the mouse and play it straight away with the keyboard.
+await press('Games'); await page.getByRole('button', { name: 'Bricks', exact: true }).click(); await page.waitForTimeout(1500);
+const keysNow = () => page.evaluate(() => { const g = window as never as { chip: { ports: { key: { nets: number[] } } }; sim(): { level: Uint8Array } }; return g.chip.ports.key.nets.map((n) => (g.sim().level[n] > 127 ? 1 : 0)).join(''); });
+await page.keyboard.down('ArrowLeft'); await page.waitForTimeout(250); const held = await keysNow(); await page.keyboard.up('ArrowLeft'); ok('keys work after picking a cartridge', held === '10000000', held);
+await page.keyboard.down('z'); await page.keyboard.down('Shift'); await page.keyboard.up('Z'); await page.waitForTimeout(250); const shift = await keysNow(); await page.keyboard.up('Shift'); await page.waitForTimeout(250); const none = await keysNow(); ok('no key sticks', shift === '00000001' && none === '00000000', `${shift} ${none}`);
+await press('Games');
+
+// Changing your mind in the middle of a flight.
+interface G { atlas: { place(x: number, y: number): { x: number; y: number }; here: number[] }; dive: { visit(p: unknown, d: number): void }; rig: { dist: number; target: { x: number; y: number } } }
+await page.evaluate(() => { const g = window as never as G; g.dive.visit(g.atlas.place(300000, 200000), 2e-6); }); await page.waitForTimeout(1200); await page.evaluate(() => { location.hash = ''; (document.querySelector('.gauge .mark') as HTMLElement).click(); }); await page.waitForTimeout(4000);
+const back = await page.evaluate(() => { const g = window as never as G; return [g.rig.dist, Math.hypot(g.rig.target.x, g.rig.target.y)]; }); ok('a flight can be called off', back[0] > 0.1 && back[1] < 1e-4, back.map((v) => v.toPrecision(2)).join(', '));
+
+// A link to a place with a cut transistor, followed in the same tab; then one with a program that ends.
+await page.evaluate(() => { location.hash = '#at=1050,850,0.00001&cut=16.2'; }); await page.waitForTimeout(6000);
+const there = await page.evaluate(() => { const g = window as never as G; return [g.atlas.here[0] / 200, g.atlas.here[1] / 200, g.rig.dist, document.querySelectorAll('.wound').length]; }); ok('a link to a place goes there', Math.abs(there[0] - 1050) < 0.5 && Math.abs(there[1] - 850) < 0.5 && there[3] === 1, there.map((v) => v.toPrecision(4)).join(', '));
+await page.evaluate(async () => { const s = new Response(new Blob(['// Short\nvoid main() { cls(9); }\n']).stream().pipeThrough(new CompressionStream('deflate-raw'))), b = new Uint8Array(await s.arrayBuffer()); (document.querySelector('.gauge .mark') as HTMLElement).click(); location.hash = `#code=${btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`; });
+await page.waitForTimeout(4500); const over = await page.evaluate(() => [document.querySelector('.cm-content')?.textContent ?? '', document.querySelector('.caption h2')!.textContent!]); ok('a program link works in an open tab', over[0].includes('Short')); ok('a program that ends is not called broken', over[1] === 'The program is over', over[1]);
+await press('Code'); await page.waitForTimeout(400);
 await press('Pause'); await page.waitForTimeout(500); const p1 = await page.evaluate(() => (window as unknown as W).sim().clocks); await page.waitForTimeout(500); const p2 = await page.evaluate(() => (window as unknown as W).sim().clocks); ok('Pause stops the clock', p1 === p2, `${p2 - p1} ticks went by`);
 ok('no errors', !errors.length, errors.join(' | ').slice(0, 400));
 await browser.close(); process.exitCode = bad ? 1 : 0;

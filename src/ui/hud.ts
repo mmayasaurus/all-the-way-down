@@ -3,7 +3,6 @@ import type { SimFrame } from '../sim/messages.ts';
 
 /** The words and controls around the edges. */
 
-const SVG = 'http://www.w3.org/2000/svg';
 /** Seen from above, swimming down. Legs are separate so that they can paddle. */
 export const TURTLE = `<svg viewBox="-16 -16 32 32" aria-hidden="true"><g class="legs" fill="#7fcf6a" stroke="#1c4a35" stroke-width="1.1">
 <ellipse class="l1" cx="-8.5" cy="7" rx="5" ry="2.6" transform="rotate(40 -8.5 7)"/><ellipse class="l2" cx="8.5" cy="7" rx="5" ry="2.6" transform="rotate(-40 8.5 7)"/>
@@ -22,7 +21,7 @@ export const MARKS: Mark[] = [
   { width: 0.1, label: '10 cm' }, { width: 1e-2, label: '1 cm' }, { width: 1e-3, label: '1 mm' }, { width: 1e-4, label: '100 µm' }, { width: 1e-5, label: '10 µm' },
   { width: 1e-6, label: '1 µm' }, { width: 1e-7, label: '100 nm' }, { width: 1e-8, label: '10 nm' }, { width: 1e-9, label: '1 nm' }];
 /** For a sense of scale: things that would just fit across the view. */
-const LIKE: [number, string][] = [[2.4e-2, 'a coin'], [6e-3, 'a grain of rice'], [1.2e-3, 'a pinhead'], [2e-4, 'a full stop'], [7e-5, 'a hair’s width'], [8e-6, 'a blood cell'], [1.6e-6, 'a bacterium'], [1e-7, 'a virus'], [2.4e-8, 'a cell’s skin, three times over'], [2.2e-9, 'a strand of DNA'], [5.4e-10, 'eight atoms of silicon']];
+const LIKE: [number, string][] = [[2.4e-2, 'a coin'], [6e-3, 'a grain of rice'], [1.2e-3, 'a pinhead'], [2e-4, 'a full stop'], [7e-5, 'a hair’s width'], [8e-6, 'a blood cell'], [1.6e-6, 'a bacterium'], [1e-7, 'a virus'], [2.4e-8, 'a ribosome'], [2.2e-9, 'a strand of DNA'], [4.6e-10, 'two atoms of silicon']];
 const TOP = Math.log10(0.4), BOTTOM = Math.log10(5e-10);
 
 export type ToolName = 'games' | 'break' | 'code' | 'sound' | 'tour' | 'about';
@@ -80,7 +79,7 @@ export class Hud {
     const c = el('canvas', ''); c.width = c.height = 128; this.ctx = c.getContext('2d')!;
     this.mini.append(c, this.miniText); this.mini.addEventListener('click', () => hooks.home()); this.mini.title = 'Go back up';
     this.root.append(el('div', 'shade'), this.name, tools, cap, gauge, this.mini, this.hintEl, this.tag); this.hintEl.classList.add('off');
-    this.tag.append(this.tagText, this.scope); this.scope.hidden = true; parent.append(this.root); void SVG;
+    this.tag.append(this.tagText, this.scope); this.scope.hidden = true; parent.append(this.root);
   }
   private at(width: number): number { return (TOP - Math.log10(width)) / (TOP - BOTTOM); }
 

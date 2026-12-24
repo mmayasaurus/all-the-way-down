@@ -17,6 +17,8 @@ export interface View {
   gate?: { p: boolean; on: boolean; cut: boolean };
   /** how many atoms we have fallen through */
   level: number;
+  /** if the processor has stopped: because the program ended, not because it went wrong */
+  finished: boolean;
 }
 let transistors = 0;
 export function countTransistors(layout: Layout): number {
@@ -32,13 +34,14 @@ const near = (t: { x: number; y: number }, x: number, y: number, r: number) => M
 
 export function describe(v: View): Words {
   const { width: w, target: t, chip, last } = v;
+  if (last.halted && v.finished) return { title: 'The program is over', body: 'It got to the end of main() and the processor has stopped. Most programs for this console go round and round until you switch them off.' };
   if (last.halted) return { title: 'The processor has given up', body: 'It hit an instruction that makes no sense and stopped. Mend what you broke, or start the game again.' };
   if (w > 0.11 && v.level) {
     const n = Math.abs(v.level), inside = v.level > 0;
     if (n === 1) return { title: inside ? 'A game console inside an atom' : 'So this one was inside an atom too', body: inside ? 'The one you started with is out there somewhere, a billion times bigger. This one runs the same game, on the same chip. You can keep going.' : 'You came out of the console you started with, and here is the one it was in. You can keep going.' };
     return { title: `${n} consoles ${inside ? 'in' : 'out'}`, body: `This one is ${'a billion '.repeat(Math.min(n, 4)).trim().replace(/ a billion/g, ' times a billion')}${n > 4 ? ' and so on' : ''} times ${inside ? 'smaller' : 'bigger'} than the first. It’s consoles all the way ${inside ? 'down' : 'up'}.` };
   }
-  if (w > 0.11) return { title: 'A game console made of 1s and 0s', body: `The plastic is pretend. The chip is not: it is a finished design, drawn for a real factory, and its ${Math.round(countTransistors(v.layout) / 1000)},000 transistors are running this game right now.` };
+  if (w > 0.11) return { title: 'A game console made of 1s and 0s', body: `The plastic is pretend. The chip is not: it is a finished design for a real process, ${Math.round(countTransistors(v.layout) / 1000)},000 transistors in all, and the game is running on its gates right now.` };
   if (w > 0.017) {
     if (Math.abs(t.x / MM - SCREEN.x) < SCREEN.size / 2 && Math.abs(t.y / MM - SCREEN.y) < SCREEN.size / 2 && w < 0.06) return { title: 'The screen', body: 'It has 128 rows of 128 dots, and no memory for a second copy. The chip paints each dot as it goes.' };
     if (near(t, DPAD.x, DPAD.y, 14) && w < 0.05) return { title: 'Four switches', body: 'Press one and a wire goes from 0 to 1. That is all a button does.' };
@@ -79,7 +82,7 @@ export function describe(v: View): Words {
     if (g?.cut) return { title: 'You cut this one', body: 'Whatever its gate says, nothing will ever cross here again. Tap it with the Break tool to join it up.' };
     return { title: 'A switch with no moving parts', body: `The bar across the middle is the gate. ${g?.p ? 'When it is at 0,' : 'When it is at 1,'} a bridge of ${who} forms underneath and current can cross.${g ? ` Right now it is ${g.on ? 'on' : 'off'}.` : ''} Everything above you is made of this.` };
   }
-  const reach = w > 1.4e-8 ? 'The band of red and white across the view is glass, four millionths of a millimetre thick. It is all that keeps the gate apart from the silicon.' : w > 1.3e-9 ? 'Every ball is one atom. One of them is not silicon. It was put there on purpose, because a sprinkling of the wrong atoms is what makes silicon do as it is told.' : 'It is consoles all the way down.';
+  const reach = w > 1.4e-8 ? 'The band of red and white across the view is glass, four millionths of a millimetre thick. It is all that keeps the gate apart from the silicon.' : w > 1.3e-9 ? 'Every blue ball is an atom of silicon, in its place in the crystal. One place holds something else. It was put there on purpose, because a sprinkling of the wrong atoms is what makes silicon do as it is told.' : 'It is consoles all the way down.';
   return { title: w > 1.4e-8 ? 'You can see the atoms from here' : w > 1.3e-9 ? 'Silicon' : 'Oh. It’s you again', body: reach };
 }
 function near2(v: View): string {

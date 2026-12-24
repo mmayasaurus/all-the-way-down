@@ -3,7 +3,7 @@ import type { Chip } from '../sim/chip.ts';
 import type { ToSim } from '../sim/messages.ts';
 import { truth } from '../sim/switches.ts';
 import type { Inner } from '../world/inner.ts';
-import { blockOf, cellWords } from './words.ts';
+import { blockOf, cellWords, withArticle } from './words.ts';
 
 /** The panel for breaking things, and the marks left behind. */
 
@@ -61,7 +61,7 @@ export class Breaker {
     const c = this.find.chipCell(f.inst); if (!c) return;
     const type = this.chip.types[c.t], w = cellWords(type.name), [block] = blockOf(this.chip, c.m), n = this.wounds.length;
     const head = `<h3>${n === 1 ? 'One transistor cut' : `${n} transistors cut`}, ${(this.hooks.transistors - n).toLocaleString('en')} to go</h3>`;
-    let what = `<p>It was part of a ${/^[A-Z]{2,}/.test(w.name) ? w.name : w.name.toLowerCase()} in ${block}. `;
+    let what = `<p>It was part of ${withArticle(w.name)} in ${block}. `;
     const outPin = type.pins.findIndex(([p, d]) => d === 'o' && p in type.out), ins = type.pins.filter(([, d]) => d === 'i').length;
     if (!type.ff && outPin >= 0 && ins <= 5) {
       const good = truth(this.inner.circuit(f.inst), type, outPin), dmg = this.inner.broken.get(f.inst)!, bad = truth(this.inner.circuit(f.inst), type, outPin, (k) => dmg.get(k) ?? 'ok');
@@ -88,7 +88,6 @@ export class Breaker {
   /** What has been cut, and a way to cut it again. */
   get list(): [number, number][] { return this.wounds.map((w) => [w.inst, w.fet]); }
   cut(inst: number, fet: number): void { const f = this.logic.includes(inst) ? this.find.fets(inst)[fet] : undefined; if (f && !this.wounds.some((w) => w.inst === inst && w.fet === fet)) this.toggle(f); }
-  get cuts(): number { return this.wounds.length; }
   update(): void {
     for (const w of this.wounds) { const p = this.hooks.project(w.x, w.y); w.el.style.display = p ? '' : 'none'; if (p) w.el.style.transform = `translate(${p.x}px, ${p.y}px)`; }
   }

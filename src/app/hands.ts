@@ -23,6 +23,8 @@ export class Hands {
   /** where the mouse or the one finger is; undefined when nothing is pointing */
   pointer: { clientX: number; clientY: number; pointerType: string } | undefined;
   private keys = 0;
+  /** physical keys that are down -> the button they stand for, or 0 for rewinding */
+  private readonly pressed = new Map<string, number>();
   /** fingers on the console's own buttons, and which */
   private readonly pads = new Map<number, number>();
   private readonly touches = new Map<number, PointerEvent>();
@@ -40,11 +42,11 @@ export class Hands {
     canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); this.down(e); });
     window.addEventListener('pointermove', (e) => this.move(e));
     window.addEventListener('pointerup', (e) => this.up(e));
-    window.addEventListener('pointercancel', (e) => this.up(e));
-    window.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('pointercancel', (e) => { this.travelled = Infinity; this.vx = this.vy = 0; this.up(e); });      // taken away by the system: not a tap
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
-    window.addEventListener('blur', () => { this.keys = 0; this.pads.clear(); hooks.rewind(false); });
+    window.addEventListener('blur', () => { this.keys = 0; this.pressed.clear(); this.pads.clear(); hooks.rewind(false); });
   }
 
   /** A game controller, if one is plugged in: its standard buttons and left stick. */
@@ -103,10 +105,13 @@ export class Hands {
     if (this.travelled < 7 && performance.now() - this.downAt < 400) this.hooks.tap(...toView(e)); else if (this.rig.dist <= TOY) this.dive.fling(this.vx, this.vy, innerHeight);
   }
   private key(e: KeyboardEvent, down: boolean) {
-    if ((e.target as Element).closest?.('.panel') || e.metaKey || e.ctrlKey) return;
-    if (e.key === 'r') { this.hooks.rewind(down); return; }
-    if (down && (e.key === '+' || e.key === '=' || e.key === '-')) { this.hooks.took(); this.dive.zoom(e.key === '-' ? 1.6 : 0.62); this.hooks.zoomed(); }
-    const b = MAP[e.key]; if (!b || (e.key === ' ' || e.key === 'Enter') && e.target instanceof HTMLButtonElement) return;
-    e.preventDefault(); this.keys = down ? this.keys | b : this.keys & ~b;
+    // A key let go is the key that was pressed, whatever Shift or Caps Lock have done to its name since.
+    if (!down) { const b = this.pressed.get(e.code); if (b === undefined) return; this.pressed.delete(e.code); if (b) this.keys &= ~b; else this.hooks.rewind(false); return; }
+    if ((e.target as Element).closest?.('.cm-editor, input, textarea, select') || e.metaKey || e.ctrlKey || e.altKey) return;
+    const name = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (name === 'r') { if (!this.pressed.has(e.code)) { this.pressed.set(e.code, 0); this.hooks.rewind(true); } return; }
+    if ((e.key === '+' || e.key === '=' || e.key === '-')) { this.hooks.took(); this.dive.zoom(e.key === '-' ? 1.6 : 0.62); this.hooks.zoomed(); }
+    const b = MAP[name]; if (!b || (e.key === ' ' || e.key === 'Enter') && (e.target as Element).closest?.('button, a')) return;
+    e.preventDefault(); this.pressed.set(e.code, b); this.keys |= b;
   }
 }

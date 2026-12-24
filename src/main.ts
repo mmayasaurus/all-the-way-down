@@ -5,6 +5,7 @@ import { Hands } from './app/hands.ts';
 import { Links, parse } from './app/links.ts';
 import { Probe } from './app/probe.ts';
 import { Program } from './app/program.ts';
+import { Sharpness } from './app/sharpness.ts';
 import { Finder } from './data/find.ts';
 import { Layout, Nodes, STACK, UNIT_NM } from './data/layout.ts';
 import { MemoryMap } from './data/memory.ts';
@@ -52,7 +53,7 @@ async function start() {
   });
   const dive = new Dive(rig, layout.w * UNIT, layout.h * UNIT), deep = new Deep(die), inner = new Inner(layout, nodes, chip, find), tour = new Tour(rig, dive, chip, layout, find);
   stage.scene.add(toy.group, die.group, deep.group);
-  const canvas = stage.renderer.domElement; canvas.className = 'world';
+  const canvas = stage.renderer.domElement; canvas.className = 'world'; canvas.addEventListener('webglcontextrestored', () => die.repaint());
   canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'A see-through game console, drawn in 3D. The words beside it say what is in view.');
 
   /** The wire behind a pin of the chip, such as "lcd_d3". */
@@ -90,8 +91,8 @@ async function start() {
   const home = () => (innerWidth < NARROW && innerHeight > innerWidth ? 0.485 : 0.43);
   rig.dist = dive.goal = home();
   const hud = new Hud(document.body, {
-    fly: (height) => { dive.goal = (rig.dist * height) / viewHeight(); dive.aim(height < 2e-3 ? undefined : { x: 0, y: 0 }); },
-    home: () => { dive.goal = home(); dive.aim({ x: 0, y: 0 }); },
+    fly: (height) => { tour.stop(); dive.goal = (rig.dist * height) / viewHeight(); dive.aim(height < 2e-3 ? undefined : { x: 0, y: 0 }); },
+    home: () => { tour.stop(); dive.goal = home(); dive.aim({ x: 0, y: 0 }); },
     pause: () => { paused = !paused; }, rush: () => { rushing = !rushing; }, step: () => send({ t: 'step' }), rewind, tool,
   });
   const shelf = new Shelf(hud.root, (c) => { insert(c); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }, () => hud.click('code'));
@@ -130,10 +131,10 @@ async function start() {
     paused = false; const seen: SimFrame[] = [];
     const look = setInterval(() => {
       if (last) seen.push(last); if (seen.length < 6) return;
-      clearInterval(look); if (hud.open().includes('tour') && tour.start(seen, seen[5])) document.body.classList.add('touring');
+      clearInterval(look); if (hud.open().includes('tour')) tour.start(seen, seen[5]);
     }, 130);
   }
-  tour.onEnd = () => { hud.press('tour', false); document.body.classList.remove('touring'); };
+  tour.onEnd = () => { hud.press('tour', false); };
   dive.pilot = (dt) => { if (!tour.on) return false; tour.fly(dt); return true; };
   if (linked !== undefined) setTimeout(() => hud.click('code'), 900);
   hud.hint(matchMedia('(pointer: coarse)').matches ? 'Pinch to fall in' : 'Scroll to fall in');
@@ -154,7 +155,13 @@ async function start() {
     for (const [i, f] of to.cuts) breaker.cut(i, f);
     if (to.at) { hud.hint(undefined); dive.visit(atlas.place(to.at.x, to.at.y), to.at.dist); }
   }
-  let arrived = false; setTimeout(() => { goTo(location.hash); arrived = true; }, 1300); window.addEventListener('hashchange', () => goTo(location.hash));
+  async function follow() {
+    const source = await fromLink(location.hash); if (source === undefined) { goTo(location.hash); return; }
+    try { insert(Program.own(source)); } catch { program.cart = Program.own(source); /* the editor will say what is wrong with it */ }
+    if (hud.open().includes('code')) editor.open(source); else hud.click('code');
+  }
+  let arrived = false; setTimeout(() => { goTo(location.hash); arrived = true; }, 1300); window.addEventListener('hashchange', () => { follow().catch(broken); });
+  document.addEventListener('visibilitychange', () => send({ t: 'sleep', on: document.hidden }));
 
   // Zooming in, drift towards something worth seeing: a gate, a memory cell, and at last one transistor.
   dive.magnet = (x, y) => {
@@ -166,15 +173,9 @@ async function start() {
   { const f = find.fetNear(layout.w * 0.47, layout.h * 0.5, 900)!; deep.slicing((f.x0 + f.x1) / 2, (f.y0 + f.y1) / 2); dive.site = deep.siteNear(deep.anchor.x); }
 
   // --- the size of the picture ---
-  /** Sharpness gives way before smoothness does. */
-  let sharp = 1, slowFor = 0;
-  const size = () => stage.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio) * sharp, rig.camera);
+  const sharpness = new Sharpness();
+  const size = () => stage.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio) * sharpness.scale, rig.camera);
   window.addEventListener('resize', size); size();
-  function adapt(dt: number, real: number) {
-    if (document.hidden || real > 0.4) return;                       // came back from another tab
-    slowFor = real > 0.0235 ? slowFor + dt : Math.max(0, slowFor - dt * 2);
-    if (slowFor > 1.2 && sharp > 0.4) { sharp *= 0.8; slowFor = 0; size(); }
-  }
   /** Move the picture over so that an open panel does not cover what you are looking at. */
   const shift = { x: 0, y: 0 };
   function slide(dt: number) {
@@ -244,7 +245,7 @@ async function start() {
   // --- sixty times a second ---
   let then = performance.now();
   const loop = (now: number) => {
-    const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if (now > 6000) adapt(dt, real);
+    const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if (now > 6000 && !document.hidden && sharpness.frame(real)) size();
     slide(dt); sway(now); dive.update(dt); rig.apply(); stage.update(rig); focus();
     if (hands.bits !== sentKeys) { sentKeys = hands.bits; send({ t: 'keys', bits: sentKeys }); }
     const hz = pace(), inside = rig.home.s !== 1;
@@ -263,7 +264,7 @@ async function start() {
     drawOutline();
 
     if (last) {
-      hud.say(tour.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere(), level }));
+      hud.say(tour.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere(), level, finished: program.finished(last.pc) }));
       hud.running(hz < SLOW && !tour.on && rig.dist > 1e-7 && !inside ? program.whereIs(last.pc) : undefined);
       hud.screen(last, rig.far < 0.028 || (inside && rig.dist > 1.6e-9));
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);

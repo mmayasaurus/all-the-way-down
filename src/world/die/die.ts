@@ -114,7 +114,8 @@ export class Die {
     renderer.setRenderTarget(old); renderer.autoClear = auto;
     return this.mapNext >= this.mapOrder.length;
   }
-  get mapDone(): number { return this.mapNext / this.mapOrder.length; }
+  /** Paint the far-away map again, after the graphics card has forgotten it. */
+  repaint(): void { this.mapNext = 0; }
 
   /** New voltages from the simulation. They are eased towards, not jumped to: see `ease`. */
   setState(level: Uint8Array, busy: Uint8Array, ram: Uint8Array): void {

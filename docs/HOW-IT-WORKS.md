@@ -43,7 +43,9 @@ Zoom in and time slows, until you are watching one tick last several minutes.
 At that point `src/sim/ripple.ts` takes over. It knows the state before the tick and the state after,
 and fills in the journey: the clock edge spreads through its tree of repeaters, the flip-flops change,
 and the news ripples outwards, each gate taking as long as the timing analysis of the layout says. A
-typical tick has around 550 changes and the last one lands about 51 ns in. Very deep down, it skips
+typical tick has around 550 changes and the last one lands about 51 ns in. The clock in the console is much
+slower than that, so most of every tick is spent waiting. In slow motion the wait is left out: a tick is shown
+as the 80 ns the chip was laid out for. Very deep down, it skips
 ticks in which the gate you are looking at does nothing, and says so.
 
 ## Drawing it

@@ -29,7 +29,6 @@ export class Cartridge {
   }
   save(): number[] { return [this.cmd, this.count, this.lastSck, this.out]; }
   restore(s: number[]): void { [this.cmd, this.count, this.lastSck, this.out] = s; }
-  get bitsRead(): number { return Math.max(0, this.count - 32); }
 }
 
 /** The sixteen colours the screen starts with, as 0xRGB. Programs can change them. */

@@ -47,6 +47,9 @@ function lex(src: string, line0: number): Tok[] {
   return toks;
 }
 
+/** A value in a braced list, or a list of them. */
+type Given = Ex | Given[];
+
 const PREC: Record<string, number> = { '||': 1, '&&': 2, '|': 3, '^': 4, '&': 5, '==': 6, '!=': 6, '<': 7, '>': 7, '<=': 7, '>=': 7, '<<': 8, '>>': 8, '+': 9, '-': 9, '*': 10, '/': 10, '%': 10 };
 
 export function parse(src: string, lib = false, known: ReadonlyMap<string, number> = new Map()): Program & { consts: Map<string, number> } {
@@ -74,11 +77,15 @@ export function parse(src: string, lib = false, known: ReadonlyMap<string, numbe
   };
 
   // `const int N = 8;` is a name for a number, usable in array sizes.
-  const consts = new Map(known);
+  // Names live in scopes, and a variable hides a constant of the same name from outside: `undefined` marks one.
+  const consts = new Map<string, number>(), scopes: Map<string, number | undefined>[] = [new Map(known), consts];
+  const lookup = (name: string): number | undefined => { for (let i = scopes.length; i--;) if (scopes[i].has(name)) return scopes[i].get(name); return undefined; };
+  const define = (name: string, v?: number) => { (scopes[scopes.length - 1] as Map<string, number | undefined>).set(name, v); };
+  const scoped = <T,>(f: () => T): T => { scopes.push(new Map()); try { return f(); } finally { scopes.pop(); } };
   const constant = (e: Ex): number => {
     switch (e.k) {
       case 'num': return e.v;
-      case 'id': { const v = consts.get(e.name); if (v !== undefined) return v; break; }
+      case 'id': { const v = lookup(e.name); if (v !== undefined) return v; break; }
       case 'un': { const a = constant(e.e); if (e.op === '-') return -a | 0; if (e.op === '~') return ~a; if (e.op === '!') return a ? 0 : 1; break; }
       case 'bin': return fold(e.op, constant(e.a), constant(e.b), e);
       case 'cond': return constant(e.c) ? constant(e.a) : constant(e.b);
@@ -102,7 +109,7 @@ export function parse(src: string, lib = false, known: ReadonlyMap<string, numbe
         if (!eat(')')) { do args.push(expr()); while (eat(',')); need(')'); }
         return { ...pos, k: 'call', name: t.v, args };
       }
-      if (consts.has(t.v)) return { ...pos, k: 'num', v: consts.get(t.v)! };
+      const fixed = lookup(t.v); if (fixed !== undefined) return { ...pos, k: 'num', v: fixed };
       return { ...pos, k: 'id', name: t.v };
     }
     throw new CompileError(`did not expect "${t.v}" here`, t);
@@ -152,34 +159,46 @@ export function parse(src: string, lib = false, known: ReadonlyMap<string, numbe
     const isConst = eat('const'), base = baseType(), out: (St & { k: 'decl' })[] = [];
     do {
       const pos = { line: peek().line, col: peek().col }, t0 = stars(base), name = ident();
-      let t = dims(t0), init: Ex | undefined, list: Ex[] | undefined;
+      let t = dims(t0), init: Ex | undefined, given: Given[] | undefined;
+      const fixed = isConst && t.k === 'int'; if (!fixed) define(name);
       if (eat('=')) {
         if (eat('{')) {
-          list = [];
-          const items = (into: Ex[]) => { while (!eat('}')) { if (eat('{')) items(into); else into.push(expr()); if (!eat(',')) { need('}'); break; } } };
-          items(list);
+          const items = (): Given[] => { const out: Given[] = []; while (!eat('}')) { out.push(eat('{') ? items() : expr()); if (!eat(',')) { need('}'); break; } } return out; };
+          given = items();
         } else init = expr();
       }
       if (t.k === 'arr' && t.n < 0) {
         const inner = t.of.k === 'arr' ? t.of.n : 1;
-        t = { k: 'arr', of: t.of, n: list ? Math.ceil(list.length / inner) : init?.k === 'str' ? init.v.length + 1 : bad(pos) };
+        t = { k: 'arr', of: t.of, n: given ? (given.some(Array.isArray) || t.of.k === 'arr' && given.some((g) => !Array.isArray(g) && g.k === 'str') ? given.length : Math.ceil(given.length / inner)) : init?.k === 'str' ? init.v.length + 1 : bad(pos) };
       }
-      if (isConst && t.k === 'int' && init) { consts.set(name, constant(init)); continue; }
-      out.push({ ...pos, k: 'decl', name, t, init, list, isConst });
+      if (fixed && init) { define(name, constant(init)); continue; }
+      if (fixed) throw new CompileError(`"${name}" is a constant, so it needs a value`, pos);
+      if (init?.k === 'str' && t.k === 'arr' && t.of.k === 'char') { given = letters(init); init = undefined; }
+      out.push({ ...pos, k: 'decl', name, t, init, list: given && spread(t, given, pos), isConst });
     } while (eat(','));
     need(';');
+    return out;
+  }
+  const letters = (s: Ex & { k: 'str' }): Ex[] => [...s.v].map((ch) => ({ line: s.line, col: s.col, k: 'num', v: ch.charCodeAt(0) & 255 }));
+  /** Lay a list of values out flat, one for each element, however the braces were nested. Gaps are zero. */
+  function spread(t: Type, given: Given[], pos: Pos): Ex[] {
+    const count = (u: Type): number => (u.k === 'arr' ? u.n * count(u.of) : 1), zero: Ex = { ...pos, k: 'num', v: 0 };
+    if (t.k !== 'arr') { if (given.length > 1 || Array.isArray(given[0])) throw new CompileError('too many values', pos); return (given as Ex[]).slice(); }
+    const each = count(t.of), row = (g: Given): Ex[] | undefined => (Array.isArray(g) ? spread(t.of, g, pos) : g.k === 'str' && t.of.k === 'arr' && t.of.of.k === 'char' ? spread(t.of, letters(g), pos) : undefined), out: Ex[] = [];
+    for (const g of given) { const r = row(g); if (r) { while (out.length % each) out.push(zero); out.push(...r); while (out.length % each) out.push(zero); } else out.push(g as Ex); }
+    if (out.length > t.n * each) throw new CompileError(`too many values: there is room for ${t.n * each}`, pos);
     return out;
   }
   const bad = (pos: Pos): never => { throw new CompileError('how big is this array? give it a size or a list of values', pos); };
 
   function statement(): St {
     const t = peek(), pos = { line: t.line, col: t.col };
-    if (eat('{')) { const body: St[] = []; while (!eat('}')) { if (peek().k === 'eof') throw new CompileError('missing "}"', pos); body.push(...item()); } return { ...pos, k: 'block', body }; }
+    if (eat('{')) return scoped(() => { const body: St[] = []; while (!eat('}')) { if (peek().k === 'eof') throw new CompileError('missing "}"', pos); body.push(...item()); } return { ...pos, k: 'block', body }; });
     if (eat(';')) return { ...pos, k: 'block', body: [] };
     if (eat('if')) { need('('); const c = comma(); need(')'); const a = statement(); return { ...pos, k: 'if', c, a, b: eat('else') ? statement() : undefined }; }
     if (eat('while')) { need('('); const c = comma(); need(')'); return { ...pos, k: 'while', c, body: statement() }; }
     if (eat('do')) { const body = statement(); need('while'); need('('); const c = comma(); need(')'); need(';'); return { ...pos, k: 'do', c, body }; }
-    if (eat('for')) {
+    if (eat('for')) return scoped(() => {
       need('(');
       const init: St[] = is(';') ? (p++, []) : isType() ? decls() : [{ ...pos, k: 'expr', e: comma() }];
       if (init.length && init[0].k === 'expr') need(';');
@@ -190,9 +209,9 @@ export function parse(src: string, lib = false, known: ReadonlyMap<string, numbe
       if (steps.length < 2) return { ...pos, k: 'for', init, c, step: steps[0], body };
       const chain = steps.reduce((a, b) => ({ ...pos, k: 'bin', op: ',', a, b }));
       return { ...pos, k: 'for', init, c, step: chain, body };
-    }
+    });
     if (eat('switch')) {
-      need('('); const e = comma(); need(')'); need('{');
+      need('('); const e = comma(); need(')'); need('{'); scopes.push(new Map());
       const cases: { v?: Ex; body: St[] }[] = [];
       while (!eat('}')) {
         if (eat('case')) { const v = expr(); need(':'); cases.push({ v, body: [] }); }
@@ -200,7 +219,7 @@ export function parse(src: string, lib = false, known: ReadonlyMap<string, numbe
         else if (cases.length) cases[cases.length - 1].body.push(...item());
         else throw new CompileError('expected "case"', peek());
       }
-      return { ...pos, k: 'switch', e, cases };
+      scopes.pop(); return { ...pos, k: 'switch', e, cases };
     }
     if (eat('return')) { const e = is(';') ? undefined : comma(); need(';'); return { ...pos, k: 'return', e }; }
     if (eat('break')) { need(';'); return { ...pos, k: 'break' }; }
@@ -211,7 +230,7 @@ export function parse(src: string, lib = false, known: ReadonlyMap<string, numbe
 
   /** `sprite SHIP = { "..77..", ... };` Pixel art as text: one hex digit per pixel, dot = see-through. */
   function sprite(): Global {
-    const pos = { line: peek().line, col: peek().col }, name = ident();
+    const pos = { line: peek().line, col: peek().col }, name = ident(); define(name);
     need('='); need('{');
     const rows: string[] = [];
     while (!eat('}')) { const t = peek(); if (t.k !== 'str') throw new CompileError('expected a row of pixels in quotes', t); rows.push(t.v); p++; if (!eat(',')) { need('}'); break; } }
@@ -229,22 +248,22 @@ export function parse(src: string, lib = false, known: ReadonlyMap<string, numbe
   while (peek().k !== 'eof') {
     if (eat('sprite')) { globals.push(sprite()); continue; }
     if (!isType()) throw new CompileError(`expected a function or variable but found "${peek().v}"`, peek());
-    let q = p; if (toks[q].v === 'const') q++; q++; while (toks[q].v === '*') q++;
-    if (toks[q + 1]?.v === '(' && toks[q + 1].k === 'op') {
+    let q = is('const') ? 2 : 1; while (peek(q).v === '*') q++;
+    if (peek(q + 1).v === '(' && peek(q + 1).k === 'op') {
       eat('const');
       const pos = { line: peek().line, col: peek().col }, ret = stars(baseType()), name = ident();
-      need('(');
+      need('('); scopes.push(new Map());
       const params: { name: string; t: Type }[] = [];
       if (!eat(')')) {
         if (is('void') && peek(1).v === ')') { p++; need(')'); }
         else {
-          do { eat('const'); const t0 = stars(baseType()), n = ident(), t = dims(t0); params.push({ name: n, t: t.k === 'arr' ? ptr(t.of) : t }); } while (eat(','));
+          do { eat('const'); const t0 = stars(baseType()), n = ident(), t = dims(t0); define(n); params.push({ name: n, t: t.k === 'arr' ? ptr(t.of) : t }); } while (eat(','));
           need(')');
         }
       }
-      if (eat(';')) continue;                 // a prototype: harmless, order does not matter here
+      if (eat(';')) { scopes.pop(); continue; }                 // a prototype: harmless, order does not matter here
       if (!is('{')) throw new CompileError('expected "{" to start the function', peek());
-      const body = statement() as St & { k: 'block' };
+      const body = statement() as St & { k: 'block' }; scopes.pop();
       fns.push({ ...pos, name, ret, params, body, lib, endLine: toks[p - 1].line });
     } else for (const d of decls()) globals.push(d);
   }

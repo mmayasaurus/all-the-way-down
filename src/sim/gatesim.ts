@@ -109,8 +109,6 @@ export class GateSim {
   save(): Uint8Array { return new Uint8Array(this.memory.buffer).slice(0, NET_BASE + this.nets.length); }
   restore(b: Uint8Array): void { new Uint8Array(this.memory.buffer).set(b); }
 
-  /** The eight words the memories are currently presenting (two ports x four banks). */
-  get douts(): Uint32Array { return this.dout32; }
 }
 
 /** Order combinational cells so that each comes after everything it reads. */

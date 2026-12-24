@@ -182,8 +182,6 @@ in vec2 vUv;
 in vec3 vView;
 uniform usampler2D uId;
 uniform mat4 uViewRot;
-uniform float uDrawn;          // how much of the map has been painted so far
-uniform float uFrame;
 uniform float uLayerZ[20];
 uniform float uFade;
 out vec4 color;
