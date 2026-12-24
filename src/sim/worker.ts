@@ -55,7 +55,7 @@ function tick() {
   else cart.step(1, (p >> 13) & 1, 0);
   halted = (p >> 15 & 1) === 1;
   clocks++;
-  if (probe >= 0) { trace[traceN % TRACE] = sim.peek(probe); traceN++; }
+  if (probe >= 0) { trace[traceN % TRACE] = sim.peek(); traceN++; }
   if (sound) {
     voices += probe < 0 ? (p >> 10 & 1) + (p >> 11 & 1) : 2 * trace[(traceN - 1) % TRACE]; voiceN++; heard += RATE / hz;
     if (heard >= 1) { lastSample = voices / voiceN / 2; if (probe >= 0) lastSample = listenTo(lastSample); voices = voiceN = 0; while (heard >= 1) { heard--; if (outN < out.length) out[outN++] = lastSample; } }

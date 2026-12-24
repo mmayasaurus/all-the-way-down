@@ -1,4 +1,5 @@
-import { type Cell, type Chip, type Expr, SRAM_WORDS } from './chip.ts';
+import { type Cell, type Chip, type Expr, SRAM_WORDS, evalExpr } from './chip.ts';
+import { type Tree, factor } from './factor.ts';
 import { Code, type Func, OP, assemble } from './wasm.ts';
 
 /**
@@ -12,8 +13,8 @@ import { Code, type Func, OP, assemble } from './wasm.ts';
  *   step()    fast: only writes down the wires that something else will need
  *   settle()  complete: writes the value of every wire in the chip, for drawing
  *
- * Inside the generated code only bit 0 of a value means anything, so "not" is a flip of all bits and
- * inversions can be carried along for free until something forces them out.
+ * Inside the generated code every value is exactly 0 or 1. Inversions are not computed but remembered,
+ * and carried along until something forces them out, which is hardly ever.
  */
 
 const RAM_BASE = 0;                       // 4 banks x 2 KB
@@ -29,11 +30,10 @@ export interface Fault {
   table: Uint8Array;
 }
 
-export interface PinState {
-  lcdOp: number; lcdD: number; audio: number; csN: number; sck: number; mosi: number; halted: number;
-}
-
 type Val = { local: number; inv: boolean } | { k: 0 | 1 };
+
+/** Where a wire's value really comes from, looking back through buffers and inverters. */
+interface Source { net: number; inv: boolean }
 
 export class GateSim {
   readonly memory: WebAssembly.Memory;
@@ -56,6 +56,7 @@ export class GateSim {
   private readonly dout32: Uint32Array;
   /** memory output wire -> word and bit where the fast version keeps it */
   private readonly packed = new Map<number, number>();
+  private tapped: Source = { net: 0, inv: false };
 
   private constructor(chip: Chip) {
     this.chip = chip;
@@ -91,10 +92,11 @@ export class GateSim {
    * `peek` should be able to read after every tick, even if the fast version would not have written it down.
    */
   async rebuild(faults: Fault[], tap = -1): Promise<void> {
-    const bin = generate(this.chip, faults, tap);
+    const { bin, tapped } = generate(this.chip, faults, tap);
     const { instance } = await WebAssembly.instantiate(bin, { env: { m: this.memory } });
     this.stepFn = instance.exports.step as () => number;
     this.settleFn = instance.exports.settle as () => void;
+    this.tapped = tapped;
   }
 
   /** One clock tick. Returns the output pins as they were just before the edge, packed like the RTL trace. */
@@ -102,13 +104,12 @@ export class GateSim {
   /** Let every wire reach its final value for the current state, without a clock edge. */
   settle(): void { this.settleFn(); }
 
-  /** One wire's value, without settling the rest of the chip. */
-  peek(net: number): number { const d = this.packed.get(net); return d === undefined ? this.nets[net] : this.dout32[d >> 5] >>> (d & 31) & 1; }
+  /** The tapped wire's value, without settling the rest of the chip. */
+  peek(): number { const { net, inv } = this.tapped, d = this.packed.get(net), v = d === undefined ? this.nets[net] : this.dout32[d >> 5] >>> (d & 31) & 1; return inv ? v ^ 1 : v; }
 
   /** Everything there is to know about the machine right now, as one block of bytes. */
   save(): Uint8Array { return new Uint8Array(this.memory.buffer).slice(0, NET_BASE + this.nets.length); }
   restore(b: Uint8Array): void { new Uint8Array(this.memory.buffer).set(b); }
-
 }
 
 /** Order combinational cells so that each comes after everything it reads. */
@@ -168,10 +169,39 @@ function bufferPins(chip: Chip, c: Cell): [number, number] {
   return [c.p![ty.pins.findIndex(([, d]) => d === 'i')], c.p![ty.pins.findIndex(([, d]) => d === 'o')]];
 }
 
+/** Looks through every undamaged buffer, inverter and constant cell, so that a signal has one name however often it is repeated. */
+function sources(chip: Chip, order: number[], damaged: Set<number>): Source[] {
+  const src: Source[] = chip.nets.map((_, net) => ({ net, inv: false }));
+  for (const ci of order) {
+    const c = chip.cells[ci], ty = chip.types[c.t];
+    if (damaged.has(ci)) continue;
+    ty.pins.forEach(([p, d], pi) => {
+      const net = c.p![pi]; if (d !== 'o' || net < 2 || !(p in ty.out)) return;
+      const { tree, ins } = shape(chip, c, p), inv = tree.op === 'not', t = tree.op === 'not' ? tree.a : tree;
+      if (t.op === 'const') src[net] = { net: t.k, inv: false };
+      else if (t.op === 'in') { const from = ins[t.i] < 0 ? { net: 0, inv: false } : src[ins[t.i]]; src[net] = { net: from.net, inv: from.inv !== inv }; }
+    });
+  }
+  return src;
+}
+
+/** The short way to compute an output (or a flip-flop's next value, for pin ''), and the wires it reads. */
+function shape(chip: Chip, c: Cell, pin: string): { tree: Tree; ins: number[]; old: number } {
+  const ty = chip.types[c.t], names = ty.pins.flatMap(([p, d]) => (d === 'i' && p !== ty.ff?.clock ? [p] : []));
+  let known = shapes.get(ty); if (!known) shapes.set(ty, known = new Map());
+  let tree = known.get(pin);
+  if (!tree) {
+    const e = pin ? ty.out[pin] : ty.ff!.next, vars = pin ? names : [...names, ty.ff!.q];
+    known.set(pin, tree = factor(Uint8Array.from({ length: 1 << vars.length }, (_, row) => evalExpr(e, (n) => (n === ty.ff?.qn ? row >> vars.indexOf(ty.ff.q) & 1 ^ 1 : row >> vars.indexOf(n) & 1)))));
+  }
+  return { tree, ins: names.map((n) => pinNet(chip, c, n)), old: names.length };
+}
+const shapes = new WeakMap<object, Map<string, Tree>>();
+
 interface Gen {
-  chip: Chip; order: number[]; flops: number[]; srams: number[]; clk: Set<number>; faults: Map<string, Fault>;
+  chip: Chip; flops: number[]; srams: number[]; clk: Set<number>; faults: Map<string, Fault>; src: Source[];
   /** wires that more than one generated function needs, so they must go through memory */
-  shared: Uint8Array; chunks: number[][];
+  shared: Uint8Array;
 }
 
 /**
@@ -179,54 +209,53 @@ interface Gen {
  * functions that size. So the logic is dealt out in slices of `CHUNK` cells.
  */
 export const CHUNK = { size: 150 };
+const slices = (cells: number[]) => Array.from({ length: Math.ceil(cells.length / CHUNK.size) }, (_, i) => cells.slice(i * CHUNK.size, (i + 1) * CHUNK.size));
 
-function generate(chip: Chip, faults: Fault[], tap: number): Uint8Array<ArrayBuffer> {
+function generate(chip: Chip, faults: Fault[], tap: number): { bin: Uint8Array<ArrayBuffer>; tapped: Source } {
   const { order, flops, srams } = levelize(chip);
   const clk = clockTree(chip);
   for (const f of flops) {
     const ty = chip.types[chip.cells[f].t], ci = ty.pins.findIndex(([p]) => p === ty.ff!.clock);
     if (!clk.has(chip.cells[f].p![ci])) throw new Error(`${chip.cells[f].n} is not on the main clock`);
   }
-  const chunks: number[][] = [];
-  for (let i = 0; i < order.length; i += CHUNK.size) chunks.push(order.slice(i, i + CHUNK.size));
+  const damaged = new Set(faults.map((f) => f.cell)), src = sources(chip, order, damaged), shared = new Uint8Array(chip.nets.length);
+  const outs = (ci: number) => { const c = chip.cells[ci], ty = chip.types[c.t]; return ty.pins.flatMap(([, d], pi) => (d === 'o' && c.p![pi] >= 0 ? [c.p![pi]] : [])); };
+  const ins = (ci: number) => { const c = chip.cells[ci], ty = chip.types[c.t]; return ty.pins.flatMap(([p, d], pi) => (d === 'i' && p !== ty.ff?.clock && c.p![pi] >= 0 ? [src[c.p![pi]].net] : [])); };
+  // What the clock edge and the outside world need to know...
+  for (const fi of flops) for (const n of ins(fi)) shared[n] = 1;
+  for (const si of srams) { const s = chip.cells[si].sram!; for (const n of [...s.csb0, ...s.web0, ...s.wmask0, ...s.addr0, ...s.din0, ...s.csb1, ...s.addr1]) shared[src[n].net] = 1; }
+  for (const pt of Object.values(chip.ports)) for (const n of pt.nets) shared[src[n].net] = 1;
+  if (tap > 1) shared[src[tap].net] = 1;
+  for (const ci of damaged) for (const n of outs(ci)) shared[n] = 1;
+  // ...decides which cells matter. Buffers and cells that nothing listens to are left out of the fast version.
+  const wanted = shared.slice(), live: number[] = [];
+  for (const ci of [...order].reverse()) if (outs(ci).some((n) => src[n].net === n && wanted[n])) { live.push(ci); for (const n of ins(ci)) wanted[n] = 1; }
+  const fast = slices(live.reverse()), full = slices(order), madeIn = new Int32Array(chip.nets.length).fill(-1);
+  fast.forEach((ch, k) => { for (const ci of ch) { for (const n of ins(ci)) if (madeIn[n] >= 0 && madeIn[n] !== k) shared[n] = 1; for (const n of outs(ci)) madeIn[n] = k; } });
 
-  // A buffer costs nothing in the fast version: its output is just another name for its input. Find
-  // out which wires are needed outside the slice that computes them.
-  const damaged = new Set(faults.map((f) => f.cell));
-  const madeIn = new Int32Array(chip.nets.length).fill(-1), shared = new Uint8Array(chip.nets.length);
-  chunks.forEach((ch, k) => ch.forEach((ci) => {
-    const c = chip.cells[ci], pins = chip.types[c.t].pins;
-    pins.forEach(([, d], pi) => { if (d === 'i' && c.p![pi] >= 0 && madeIn[c.p![pi]] >= 0 && madeIn[c.p![pi]] !== k) shared[c.p![pi]] = 1; });
-    pins.forEach(([, d], pi) => { if (d === 'o' && c.p![pi] >= 0) madeIn[c.p![pi]] = k; });
-  }));
-  for (const fi of flops) { const c = chip.cells[fi]; chip.types[c.t].pins.forEach(([, d], pi) => { if (d === 'i' && c.p![pi] >= 0) shared[c.p![pi]] = 1; }); }
-  for (const si of srams) { const s = chip.cells[si].sram!; for (const n of [...s.csb0, ...s.web0, ...s.wmask0, ...s.addr0, ...s.din0, ...s.csb1, ...s.addr1]) shared[n] = 1; }
-  for (const pt of Object.values(chip.ports)) for (const n of pt.nets) shared[n] = 1;
-  if (tap > 1) shared[tap] = 1;
-  for (const ci of damaged) for (const n of chip.cells[ci].p ?? []) if (n >= 0) shared[n] = 1;
-
-  const g: Gen = { chip, order, flops, srams, clk, faults: new Map(faults.map((f) => [`${f.cell}:${f.pin}`, f])), shared, chunks };
-  const funcs: Func[] = [];
-  chunks.forEach((ch, k) => funcs.push(emitLogic(g, ch, `f${k}`, false)));
-  funcs.push(emitCommit(g));
-  chunks.forEach((ch, k) => funcs.push(emitLogic(g, ch, `s${k}`, true)));
-  const n = chunks.length, step = new Code(), settle = new Code();
-  for (let k = 0; k <= n; k++) step.op(OP.call).u(k);
-  for (let k = 0; k < n; k++) settle.op(OP.call).u(n + 1 + k);
+  const g: Gen = { chip, flops, srams, clk, faults: new Map(faults.map((f) => [`${f.cell}:${f.pin}`, f])), src, shared };
+  const funcs = [...fast.map((ch, k) => emitLogic(g, ch, `f${k}`, false)), emitCommit(g), ...full.map((ch, k) => emitLogic(g, ch, `s${k}`, true))];
+  const step = new Code(), settle = new Code();
+  for (let k = 0; k <= fast.length; k++) step.op(OP.call).u(k);
+  for (let k = 0; k < full.length; k++) settle.op(OP.call).u(fast.length + 1 + k);
   for (const net of clk) settle.const(0).const(1).store8(NET_BASE + net);
   funcs.push({ name: 'step', locals: 0, code: step, returns: true }, { name: 'settle', locals: 0, code: settle, returns: false });
-  return assemble(funcs);
+  return { bin: assemble(funcs), tapped: src[Math.max(tap, 0)] };
 }
 
 /** Emits logic into one function, remembering which wires are already sitting in local variables. */
 class Emitter {
   readonly code = new Code();
   locals = 0;
+  private readonly src: Source[];
   private readonly val: (Val | undefined)[];
+  /** what has been computed already, so that two gates doing the same thing cost one */
+  private readonly done = new Map<string, Val>();
   private readonly douts = new Map<number, readonly [word: number, bit: number]>();
   private readonly words = new Map<number, number>();
 
   constructor(g: Gen) {
+    this.src = g.src;
     this.val = new Array(g.chip.nets.length);
     this.val[0] = { k: 0 }; this.val[1] = { k: 1 };
     g.srams.forEach((ci, bank) => {
@@ -239,91 +268,84 @@ class Emitter {
   define(net: number, v: Val) { this.val[net] = v; }
 
   /** A wire's value. Memory outputs live in packed words; everything else that is not local is a byte. */
-  wire(net: number): Val {
-    if (net < 0) return { k: 0 };
+  wire(pin: number): Val {
+    if (pin < 0) return { k: 0 };
+    const { net, inv } = this.src[pin];
     let v = this.val[net];
-    if (v) return v;
-    const l = this.tmp(), at = this.douts.get(net);
-    if (at) {
-      let w = this.words.get(at[0]);
-      if (w === undefined) { w = this.tmp(); this.words.set(at[0], w); this.code.const(0).load(DOUT_BASE + at[0] * 4).set(w); }
-      this.code.get(w).const(at[1]).op(OP.i32shru).set(l);
-    } else this.code.const(0).load8(NET_BASE + net).set(l);
-    v = this.val[net] = { local: l, inv: false };
-    return v;
+    if (!v) {
+      const l = this.tmp(), at = this.douts.get(net);
+      if (at) {
+        let w = this.words.get(at[0]);
+        if (w === undefined) { w = this.tmp(); this.words.set(at[0], w); this.code.const(0).load(DOUT_BASE + at[0] * 4).set(w); }
+        this.code.get(w).const(at[1]).op(OP.i32shru).const(1).op(OP.i32and).set(l);
+      } else this.code.const(0).load8(NET_BASE + net).set(l);
+      v = this.val[net] = { local: l, inv: false };
+    }
+    return inv ? this.not(v) : v;
   }
-  /** Push `v` with its true polarity (only bit 0 is meaningful). */
+  /** What the wire was at the end of the last tick, for wires that can be left floating. */
+  before(net: number): Val { const l = this.tmp(); this.code.const(0).load8(NET_BASE + net).set(l); return { local: l, inv: false }; }
   push(v: Val) {
     if ('k' in v) { this.code.const(v.k); return; }
-    this.code.get(v.local); if (v.inv) this.code.const(-1).op(OP.i32xor);
+    this.code.get(v.local); if (v.inv) this.code.const(1).op(OP.i32xor);
   }
-  store(net: number, v: Val) { this.code.const(0); this.push(v); this.code.const(1).op(OP.i32and).store8(NET_BASE + net); }
+  store(net: number, v: Val) { this.code.const(0); this.push(v); this.code.store8(NET_BASE + net); }
   not(v: Val): Val { return 'k' in v ? { k: (v.k ^ 1) as 0 | 1 } : { local: v.local, inv: !v.inv }; }
-  private keep(inv: boolean): Val { const l = this.tmp(); this.code.set(l); return { local: l, inv }; }
-
-  andOr(args: Val[], isAnd: boolean): Val {
-    const live: { local: number; inv: boolean }[] = [];
-    for (const a of args) {
-      if ('k' in a) { if ((a.k === 1) === isAnd) continue; return a; }
-      live.push(a);
-    }
-    if (!live.length) return { k: isAnd ? 1 : 0 };
-    if (live.length === 1) return live[0];
-    // De Morgan: if most inputs are inverted, compute the opposite gate and invert the answer instead.
-    const flip = live.filter((v) => v.inv).length * 2 > live.length;
-    live.sort((a, b) => Number(a.inv !== flip) - Number(b.inv !== flip));
-    live.forEach((v, i) => {
-      this.push({ local: v.local, inv: v.inv !== flip });
-      if (i) this.code.op(isAnd !== flip ? OP.i32and : OP.i32or);
-    });
-    return this.keep(flip);
+  private once(key: string, inv: boolean, emit: () => void): Val {
+    let v = this.done.get(key);
+    if (!v) { emit(); const l = this.tmp(); this.code.set(l); this.done.set(key, v = { local: l, inv }); }
+    return v;
   }
-  xor(args: Val[]): Val {
-    let inv = false, n = 0;
-    for (const a of args) {
-      if ('k' in a) { inv = inv !== (a.k === 1); continue; }
-      inv = inv !== a.inv; this.code.get(a.local); if (n++) this.code.op(OP.i32xor);
-    }
-    return n ? this.keep(inv) : { k: inv ? 1 : 0 };
+  and(a: Val, b: Val): Val {
+    if ('k' in a) return a.k ? b : a;
+    if ('k' in b) return b.k ? a : b;
+    if (a.local === b.local) return a.inv === b.inv ? a : { k: 0 };
+    if (a.local > b.local) [a, b] = [b, a];
+    const x = a, y = b, { code } = this;
+    if (x.inv && y.inv) return this.once(`${x.local}|${y.local}`, true, () => code.get(x.local).get(y.local).op(OP.i32or));
+    if (!x.inv && !y.inv) return this.once(`${x.local}&${y.local}`, false, () => code.get(x.local).get(y.local).op(OP.i32and));
+    // Most processors have a single instruction for this, and the compiler behind the compiler knows.
+    const [p, n] = x.inv ? [y, x] : [x, y];
+    return this.once(`${p.local}&~${n.local}`, false, () => code.get(p.local).get(n.local).const(-1).op(OP.i32xor, OP.i32and));
+  }
+  or(a: Val, b: Val): Val { return this.not(this.and(this.not(a), this.not(b))); }
+  xor(a: Val, b: Val): Val {
+    if ('k' in a) return a.k ? this.not(b) : b;
+    if ('k' in b) return b.k ? this.not(a) : a;
+    const inv = a.inv !== b.inv;
+    if (a.local === b.local) return { k: inv ? 1 : 0 };
+    const [x, y] = a.local < b.local ? [a.local, b.local] : [b.local, a.local], v = this.once(`${x}^${y}`, false, () => this.code.get(x).get(y).op(OP.i32xor));
+    return inv ? this.not(v) : v;
   }
   mux(s: Val, a0: Val, a1: Val): Val {
     if ('k' in s) return s.k ? a1 : a0;
-    if ('k' in a0 || 'k' in a1) return this.andOr([this.andOr([this.not(s), a0], true), this.andOr([s, a1], true)], false);
     if (s.inv) return this.mux(this.not(s), a1, a0);
-    // ((a0 ^ a1) & s) ^ a0, folding inversions
-    this.code.get(a0.local).get(a1.local).op(OP.i32xor);
-    if (a0.inv !== a1.inv) this.code.const(-1).op(OP.i32xor);
-    this.code.get(s.local).op(OP.i32and).get(a0.local).op(OP.i32xor);
-    return this.keep(a0.inv);
+    if ('k' in a0) return a0.k ? this.or(this.not(s), a1) : this.and(s, a1);
+    if ('k' in a1) return a1.k ? this.or(s, a0) : this.and(this.not(s), a0);
+    if (a0.local === a1.local) return a0.inv === a1.inv ? a0 : this.xor(s, a0);
+    // ((a0 ^ a1) & s) ^ a0
+    return this.xor(this.and(this.xor(a0, a1), s), a0);
   }
-  formula(e: Expr, pin: (p: string) => Val): Val {
-    if (typeof e === 'string') return pin(e);
-    if (typeof e === 'number') return { k: e };
-    if (e[0] === 'not') return this.not(this.formula(e[1] as Expr, pin));
-    const m = asMux(e);
-    if (m) return this.mux(pin(m.s), this.formula(m.a0, pin), this.formula(m.a1, pin));
-    const args = (e.slice(1) as Expr[]).map((x) => this.formula(x, pin));
-    return e[0] === 'xor' ? this.xor(args) : this.andOr(args, e[0] === 'and');
+  build(t: Tree, ins: Val[]): Val {
+    switch (t.op) {
+      case 'const': return { k: t.k };
+      case 'in': return ins[t.i];
+      case 'not': return this.not(this.build(t.a, ins));
+      case 'mux': return this.mux(this.build(t.s, ins), this.build(t.a0, ins), this.build(t.a1, ins));
+      default: return this[t.op](this.build(t.a, ins), this.build(t.b, ins));
+    }
   }
-  /** Sum of products over a damaged cell's truth table, including rows where the wire is left floating. */
-  table(f: Fault, ins: Val[], net: number): Val {
-    const l = this.tmp(), old: Val = { local: l, inv: false };
-    this.code.const(0).load8(NET_BASE + net).set(l);
-    const terms: Val[] = [];
-    f.table.forEach((out, row) => {
-      if (out === 0) return;
-      const lits = ins.map((v, i) => ((row >> i) & 1 ? v : this.not(v)));
-      if (out === 2) lits.push(old);
-      terms.push(this.andOr(lits, true));
-    });
-    return this.andOr(terms, false);
+  /** A damaged cell's truth table, including rows where the wire is left floating and keeps what it had. */
+  table(f: Fault, ins: Val[], old: () => Val): Val {
+    const n = f.table.length, floats = f.table.includes(2);
+    return floats ? this.build(factor(Uint8Array.from({ length: n * 2 }, (_, r) => (f.table[r % n] === 2 ? Number(r >= n) : f.table[r % n]))), [...ins, old()]) : this.build(factor(f.table), ins);
   }
   /** Pack wires into one integer, first wire in bit 0. */
   bits(nets: number[]) {
-    nets.forEach((n, i) => { this.push(this.wire(n)); this.code.const(1).op(OP.i32and); if (i) this.code.const(i).op(OP.i32shl, OP.i32or); });
+    nets.forEach((n, i) => { this.push(this.wire(n)); if (i) this.code.const(i).op(OP.i32shl, OP.i32or); });
   }
-  ifNot(net: number) { this.push(this.wire(net)); this.code.const(1).op(OP.i32and, OP.i32eqz, OP.if, 0x40); }
-  ifSet(v: Val) { this.push(v); this.code.const(1).op(OP.i32and, OP.if, 0x40); }
+  ifNot(net: number) { this.push(this.not(this.wire(net))); this.code.op(OP.if, 0x40); }
+  ifSet(v: Val) { this.push(v); this.code.op(OP.if, 0x40); }
 }
 
 const pinNet = (chip: Chip, c: Cell, name: string) => c.p![chip.types[c.t].pins.findIndex(([p]) => p === name)];
@@ -334,13 +356,13 @@ function emitLogic(g: Gen, cells: number[], name: string, full: boolean): Func {
     const c = chip.cells[ci], ty = chip.types[c.t];
     if (isBuffer(chip, c) && g.clk.has(bufferPins(chip, c)[0])) continue;
     ty.pins.forEach(([p, d], pi) => {
-      if (d !== 'o' || c.p![pi] < 0 || !(p in ty.out)) return;
-      const net = c.p![pi], fault = g.faults.get(`${ci}:${pi}`);
-      const v = fault
-        ? e.table(fault, ty.pins.flatMap(([, dd], i) => (dd === 'i' ? [e.wire(c.p![i])] : [])), net)
-        : e.formula(ty.out[p], (n) => e.wire(pinNet(chip, c, n)));
+      const net = c.p![pi];
+      if (d !== 'o' || net < 0 || !(p in ty.out)) return;
+      if (g.src[net].net !== net) { if (full) e.store(net, e.wire(net)); return; }
+      const fault = g.faults.get(`${ci}:${pi}`), { tree, ins } = shape(chip, c, p), vals = ins.map((n) => e.wire(n));
+      const v = fault ? e.table(fault, vals, () => e.before(net)) : e.build(tree, vals);
       e.define(net, v);
-      if (full || fault || g.shared[net]) e.store(net, v);
+      if (full || g.shared[net]) e.store(net, v);
     });
   }
   if (full && name === 's0') {
@@ -361,19 +383,12 @@ function emitCommit(g: Gen): Func {
     const outs = ty.pins.flatMap(([p, d], i) => (d === 'o' && c.p![i] >= 0 ? [[p, c.p![i]] as const] : []));
     const q = outs.find(([p]) => ty.out[p] === ff.q)?.[1] ?? -1;
     const qInv = outs.find(([p]) => ty.out[p] !== ff.q)?.[1] ?? -1;
-    const fault = g.faults.get(`${fi}:-1`), was = (): Val => (q >= 0 ? e.wire(q) : e.not(e.wire(qInv)));
-    if (fault) {
-      const ins = ty.pins.flatMap(([p, d], i) => (d === 'i' && p !== ff.clock ? [e.wire(c.p![i])] : []));
-      free.push({ q, qInv, next: e.table(fault, [...ins, was()], q >= 0 ? q : qInv) }); continue;
-    }
-    const m = asMux(ff.next);
-    if (m && m.a0 === ff.q && typeof m.a1 === 'string') {
-      const de = e.wire(pinNet(chip, c, m.s)), key = JSON.stringify(de);
-      const f = { q, qInv, next: e.wire(pinNet(chip, c, m.a1)), de };
+    const fault = g.faults.get(`${fi}:-1`), was = () => (q >= 0 ? e.wire(q) : e.not(e.wire(qInv))), { tree, ins } = shape(chip, c, ''), m = asMux(ff.next);
+    if (fault) free.push({ q, qInv, next: e.table(fault, [...ins.map((n) => e.wire(n)), was()], was) });
+    else if (m && m.a0 === ff.q && typeof m.a1 === 'string') {
+      const de = e.wire(pinNet(chip, c, m.s)), key = JSON.stringify(de), f = { q, qInv, next: e.wire(pinNet(chip, c, m.a1)), de };
       (gated.get(key) ?? gated.set(key, []).get(key)!).push(f);
-    } else {
-      free.push({ q, qInv, next: e.formula(ff.next, (p) => (p === ff.q ? was() : p === ff.qn ? e.not(was()) : e.wire(pinNet(chip, c, p)))) });
-    }
+    } else free.push({ q, qInv, next: e.build(tree, [...ins.map((n) => e.wire(n)), was()]) });
   }
   const pt = chip.ports, pins = e.tmp();
   e.bits([...pt.lcd_op.nets, ...pt.lcd_d.nets, ...pt.audio.nets, ...pt.cart_cs_n.nets, ...pt.cart_sck.nets, ...pt.cart_mosi.nets, ...pt.halted.nets]);
@@ -391,7 +406,7 @@ function emitCommit(g: Gen): Func {
     e.ifSet(e.wire(s.web0[0]));
     code.const(0).get(at).load(base).store(DOUT_BASE + bank * 2 * 4);
     code.op(OP.else); // write the enabled bytes
-    s.wmask0.forEach((n, i) => { code.const(0); e.push(e.wire(n)); code.const(1).op(OP.i32and, OP.i32sub).const(0xff << (8 * i)).op(OP.i32and); if (i) code.op(OP.i32or); });
+    s.wmask0.forEach((n, i) => { code.const(0); e.push(e.wire(n)); code.op(OP.i32sub).const(0xff << (8 * i)).op(OP.i32and); if (i) code.op(OP.i32or); });
     code.set(mask).get(at).get(at).load(base).get(mask).const(-1).op(OP.i32xor, OP.i32and);
     e.bits(s.din0); code.get(mask).op(OP.i32and, OP.i32or).store(base).op(OP.end, OP.end);
   });

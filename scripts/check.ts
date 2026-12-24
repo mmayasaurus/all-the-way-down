@@ -1,8 +1,9 @@
-// node scripts/check.ts [url] : use the page the way a visitor would, and complain about anything that does not happen.
+// [BROWSER=webkit|firefox] node scripts/check.ts [url] [heard.f32] : use the page the way a visitor would, and complain about anything that does not happen.
 import { writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
-const url = process.argv[2] ?? 'http://localhost:5199/', browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] }), page = await context.newPage();
+import { chromium, firefox, webkit } from 'playwright';
+const url = process.argv[2] ?? 'http://localhost:5199/', which = process.env.BROWSER ?? 'chrome';
+const browser = which === 'webkit' ? await webkit.launch() : which === 'firefox' ? await firefox.launch({ firefoxUserPrefs: { 'webgl.force-enabled': true, 'layers.acceleration.force-enabled': true, 'media.autoplay.default': 0 } }) : await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...(which === 'chrome' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}) }), page = await context.newPage();
 let bad = 0; const errors: string[] = [];
 page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const ok = (what: string, good: boolean, note = '') => { if (!good) bad++; process.stdout.write(`${good ? 'ok  ' : 'BAD '} ${what}${note ? `: ${note}` : ''}\n`); };
@@ -15,6 +16,8 @@ const press = (name: string) => page.getByRole('button', { name, exact: true }).
 await page.addInitScript(() => {
   const heard: number[] = []; (window as never as { heard: number[] }).heard = heard;
   const post = MessagePort.prototype.postMessage;
+  // Only Chrome lets a test read the clipboard back, so note what goes in.
+  const write = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (t) => { (window as never as { copied: string }).copied = t; return write(t); };
   MessagePort.prototype.postMessage = function (this: MessagePort, m: unknown, ...r: unknown[]) { if (m instanceof Float32Array) for (const v of m) heard.push(v); return (post as (...a: unknown[]) => void).call(this, m, ...r); } as never;
 });
 await page.goto(url); await page.waitForFunction(() => (window as unknown as W).sim?.(), undefined, { timeout: 60000 }); await page.waitForTimeout(2500);
@@ -35,7 +38,7 @@ await page.waitForTimeout(700); const c = await px(); await page.waitForTimeout(
 
 // Share a program and open it as somebody else.
 await press('Code'); await page.waitForSelector('.cm-content'); await page.waitForTimeout(600);
-await page.getByRole('button', { name: 'Copy link' }).click(); await page.waitForTimeout(600); const link = await page.evaluate(() => navigator.clipboard.readText());
+await page.getByRole('button', { name: 'Copy link' }).click(); await page.waitForTimeout(600); const link = await page.evaluate(() => (window as never as { copied?: string }).copied ?? '');
 ok('Copy link copies a link', link.includes('#code='), `${link.length} characters`);
 const other = await context.newPage(); other.on('pageerror', (e) => errors.push(e.message)); await other.goto(link); await other.waitForFunction(() => (window as unknown as W).sim?.(), undefined, { timeout: 60000 }); await other.waitForSelector('.cm-content', { timeout: 10000 }).catch(() => undefined); await other.waitForTimeout(1500);
 const mineText = await page.evaluate(() => document.querySelector('.cm-content')!.textContent), theirs = await other.evaluate(() => document.querySelector('.cm-content')?.textContent);
