@@ -68,7 +68,8 @@ sh chip/finish.sh chip/runs/mine out/mine                     # turtles, checks,
 ```
 
 Copy `logic.json`, `layout.bin.gz` and `delay.bin` from `hw/out/mine` to `public/chip`, then make sure it is
-still the same computer:
+still the same computer. (The museum and the list of lively cuts name cells in this very layout, so after a
+new one, run `scripts/breaks.ts` and choose again.)
 
 ```
 node scripts/trace.ts write           # games and button presses to try

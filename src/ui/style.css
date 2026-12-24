@@ -229,6 +229,8 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
   .tools button { padding: 8px 9px; }
   .gauge { height: 46vh; }
   .mini { right: 118px; bottom: 14px; width: 92px; } .mini canvas { width: 92px; height: 92px; }
+  .breaker .row { flex-wrap: nowrap; overflow-x: auto; margin: 11px -18px 0; padding: 0 18px 4px; scrollbar-width: none; } .breaker .row button { flex: none; } .breaker .fine, .breaker .fine + .truth { display: none; }
+  .museum .rooms { max-height: calc(100vh - 128px); }
   .shelf { max-height: calc(100vh - 70px); overflow: auto; } .panel.about { max-height: calc(100vh - 80px); }
 }
 
