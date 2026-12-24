@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { expect, test } from 'vitest';
 import { Layout } from '../src/data/layout.ts';
 import { MemoryMap } from '../src/data/memory.ts';
@@ -31,7 +32,7 @@ int fib(int n) { if (n < 2) return n; return fib(n - 1) + fib(n - 2); }
 void main() { answer = fib(12) * 1000 / 7 - 5 % 3; for (int i = 0; i < 5; i++) letters[i] = 'a' + i * i; half = -12345; while (1) { } }`;
 test('a compiled program gets its sums right, and the memory map finds them', async () => {
   const made = compile(PROGRAM), { sim } = await play(made.bytes, 400_000), at = (name: string) => made.symbols.find((s) => s.name === name)!.addr;
-  const file = readFileSync('public/chip/layout.bin'), map = new MemoryMap(chip, new Layout(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer));
+  const file = gunzipSync(readFileSync('public/chip/layout.bin.gz')), map = new MemoryMap(chip, new Layout(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer));
   const byte = (a: number) => sim.ram[map.simByte(a)], word = (a: number, n: number) => Array.from({ length: n }, (_, i) => byte(a + i) * 256 ** i).reduce((x, y) => x + y);
   expect(word(at('answer'), 4)).toBe(Math.trunc((144 * 1000) / 7) - 2);
   expect(String.fromCharCode(...[0, 1, 2, 3, 4].map((i) => byte(at('letters') + i)))).toBe('abejq');

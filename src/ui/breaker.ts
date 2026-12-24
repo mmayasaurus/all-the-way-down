@@ -85,6 +85,9 @@ export class Breaker {
     this.wounds.length = 0; this.apply(); this.story.innerHTML = '<h3>All mended</h3><p>If the game is still confused, start it again from Games. The chip is fine now, but its memory may not be.</p>';
   }
   show(on: boolean): void { this.panel.hidden = !on; }
+  /** What has been cut, and a way to cut it again. */
+  get list(): [number, number][] { return this.wounds.map((w) => [w.inst, w.fet]); }
+  cut(inst: number, fet: number): void { const f = this.logic.includes(inst) ? this.find.fets(inst)[fet] : undefined; if (f && !this.wounds.some((w) => w.inst === inst && w.fet === fet)) this.toggle(f); }
   get cuts(): number { return this.wounds.length; }
   update(): void {
     for (const w of this.wounds) { const p = this.hooks.project(w.x, w.y); w.el.style.display = p ? '' : 'none'; if (p) w.el.style.transform = `translate(${p.x}px, ${p.y}px)`; }

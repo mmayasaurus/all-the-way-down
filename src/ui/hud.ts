@@ -21,6 +21,8 @@ export interface Mark { width: number; label: string; }
 export const MARKS: Mark[] = [
   { width: 0.1, label: '10 cm' }, { width: 1e-2, label: '1 cm' }, { width: 1e-3, label: '1 mm' }, { width: 1e-4, label: '100 µm' }, { width: 1e-5, label: '10 µm' },
   { width: 1e-6, label: '1 µm' }, { width: 1e-7, label: '100 nm' }, { width: 1e-8, label: '10 nm' }, { width: 1e-9, label: '1 nm' }];
+/** For a sense of scale: things that would just fit across the view. */
+const LIKE: [number, string][] = [[2.4e-2, 'a coin'], [6e-3, 'a grain of rice'], [1.2e-3, 'a pinhead'], [2e-4, 'a full stop'], [7e-5, 'a hair’s width'], [8e-6, 'a blood cell'], [1.6e-6, 'a bacterium'], [1e-7, 'a virus'], [2.4e-8, 'a cell’s skin, three times over'], [2.2e-9, 'a strand of DNA'], [5.4e-10, 'eight atoms of silicon']];
 const TOP = Math.log10(0.4), BOTTOM = Math.log10(5e-10);
 
 export type ToolName = 'games' | 'break' | 'code' | 'sound' | 'tour' | 'about';
@@ -34,6 +36,7 @@ export class Hud {
   private readonly title = el('h2', '');
   private readonly body = el('p', '');
   private readonly pins = el('div', 'pins');
+  private readonly source = el('div', 'source');
   private readonly paceText = el('span', '');
   private readonly pauseBtn = el('button', '', 'Pause');
   private readonly stepBtn = el('button', '', 'One tick');
@@ -41,6 +44,7 @@ export class Hud {
   private readonly backBtn = el('button', '', 'Rewind');
   private readonly marks: [Mark, HTMLButtonElement][] = [];
   private readonly turtle = el('div', 'turtle', TURTLE);
+  private readonly like = el('div', 'like');
   private readonly mini = el('button', 'mini');
   private readonly miniText = el('span', '', 'Back up');
   private readonly ctx: CanvasRenderingContext2D;
@@ -68,11 +72,11 @@ export class Hud {
     this.backBtn.addEventListener('pointerdown', back(true)); for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) this.backBtn.addEventListener(t, back(false));
     this.backBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hooks.rewind(true); } }); this.backBtn.addEventListener('keyup', back(false));
     pace.append(this.paceText, this.pauseBtn, this.backBtn, this.rushBtn, this.stepBtn); this.stepBtn.hidden = true;
-    this.words.append(this.title, this.body); cap.append(this.words, this.pins, pace);
+    this.words.append(this.title, this.body); this.source.hidden = true; cap.append(this.words, this.pins, this.source, pace);
     this.words.setAttribute('aria-live', 'polite');
     const gauge = el('nav', 'gauge'); gauge.setAttribute('aria-label', 'Depth'); gauge.append(el('div', 'rail'));
     for (const m of MARKS) { const b = el('button', 'mark', m.label); b.style.top = `${this.at(m.width) * 100}%`; b.addEventListener('click', () => hooks.fly(m.width)); gauge.append(b); this.marks.push([m, b]); }
-    gauge.append(this.turtle);
+    gauge.append(this.turtle, this.like);
     const c = el('canvas', ''); c.width = c.height = 128; this.ctx = c.getContext('2d')!;
     this.mini.append(c, this.miniText); this.mini.addEventListener('click', () => hooks.home()); this.mini.title = 'Go back up';
     this.root.append(el('div', 'shade'), this.name, tools, cap, gauge, this.mini, this.hintEl, this.tag); this.hintEl.classList.add('off');
@@ -91,6 +95,11 @@ export class Hud {
     p.forEach((q, i) => { const e = this.pins.children[i]; e.classList.toggle('on', q.on); e.lastElementChild!.textContent = q.on ? '1' : '0'; });
   }
   private pinKey = '';
+  /** The line of the game that all of this is in aid of. */
+  running(line: { what: string; code: string } | undefined): void {
+    this.source.hidden = !line; const key = line ? line.what + line.code : ''; if (!line || key === this.source.title) return;
+    this.source.title = key; this.source.replaceChildren(line.what); if (line.code) { const c = el('code', ''); c.textContent = line.code; this.source.append(c); }
+  }
 
   update(now: number, width: number, farWidth: number, day: number, pace: string, paused: boolean, rushing: boolean, slow: boolean): void {
     const s = document.documentElement.style, d = Math.round(day * 50) / 50, deep = Math.min(1, Math.max(0, (TOP - Math.log10(width)) / 4.6));
@@ -98,6 +107,9 @@ export class Hud {
     s.setProperty('--casual', String(Math.round((1 - deep) * 20) / 20)); s.setProperty('--mono', String(Math.round(Math.max(0, deep - 0.55) * 22) / 20));
     this.name.style.opacity = width > 0.05 ? '1' : '0.0';
     const at = Math.min(1, Math.max(0, this.at(width))); this.turtle.style.top = `${at * 100}%`;
+    const like = LIKE.find(([w]) => Math.abs(Math.log10(w / width)) < 0.13);
+    if (like && this.like.textContent !== like[1]) this.like.textContent = like[1];
+    this.like.classList.toggle('on', !!like); this.like.style.top = `${at * 100}%`;
     const v = at - this.wasAt; this.wasAt = at; this.paddle += Math.min(0.5, Math.abs(v) * 90) + 0.012;
     const swing = Math.sin(this.paddle) * 24, legs = this.turtle.querySelectorAll('ellipse');
     [[40, -8.5, 7], [-40, 8.5, 7], [-38, -7.4, -7.6], [38, 7.4, -7.6]].forEach(([a, x, y], i) => legs[i].setAttribute('transform', `rotate(${a + (i % 2 ? -1 : 1) * swing * (i < 2 ? 1 : -0.7)} ${x} ${y})`));

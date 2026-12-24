@@ -1,7 +1,15 @@
 import { CARTS, type Cart } from '../games/index.ts';
 import { sizeOf } from '../lang/ast.ts';
 import { type Compiled, compile } from '../lang/index.ts';
+import { LIBRARY } from '../lang/library.ts';
 import { titleOf } from '../ui/editor.ts';
+
+const libraryLines = LIBRARY.split('\n');
+/** Small library functions are folded into the code that calls them, so go by the line, not by the function it ended up in. */
+function libraryFunction(line: number): string | undefined {
+  for (let i = Math.min(line, libraryLines.length) - 1; i >= 0; i--) { const m = /^(?:const )?(?:int|void|char|short)\s*\*?\s*(\w+)\(/.exec(libraryLines[i]); if (m) return m[1]; }
+  return undefined;
+}
 
 /** The program in the console, and what its author would call each part of the memory. */
 export class Program {
@@ -16,6 +24,14 @@ export class Program {
   }
   static own(source: string): Cart { return { id: 'own', title: titleOf(source), source, a: '#274a86', b: '#67b7d1', how: 'Your own program.' }; }
 
+  /** Which line of the source is the processor on? `code` is that line, if it is one the player can read. */
+  whereIs(pc: number): { what: string; code: string } {
+    const l = this.built.lines[pc >> 2], title = this.cart.title; if (!l || pc < this.built.codeStart) return { what: 'Getting started', code: '' };
+    if (!l.lib) return { what: `Line ${l.line} of ${title}`, code: (this.cart.source.split('\n')[l.line - 1] ?? '').trim().replace(/\s*\/\/.*$/, '') };
+    const fn = libraryFunction(l.line);
+    if (fn === 'wait') return { what: `${title} has finished this frame and is waiting for the next`, code: '' };
+    return { what: `${title} is using ${fn && !fn.startsWith('__') ? `${fn}() from the library` : 'the library'}`, code: '' };
+  }
   /** What does the running program keep at this address? */
   whatIs(address: number): string {
     const { codeStart, bytes, fnStart, symbols } = this.built;

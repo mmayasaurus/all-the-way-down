@@ -102,7 +102,7 @@ export class Tour {
     if (!b.say && !a.say) for (let j = i; j >= 0; j--) if (s[j].say) { this.words = s[j].say; break; }
     if (this.t >= s[s.length - 1].t) {
       // Out of the last atom and into the next console.
-      const site = dive.site, t = rig.target; t.x = (t.x - site.x) / SHRINK; t.y = (t.y - site.y) / SHRINK; t.z = (t.z - site.z) / SHRINK; rig.dist /= SHRINK; dive.goal = 0.42; this.on = false; dive.turnBy = 0; this.onEnd?.(); return;
+      const site = dive.site, t = rig.target; t.x = (t.x - site.x) / SHRINK; t.y = (t.y - site.y) / SHRINK; t.z = (t.z - site.z) / SHRINK; rig.dist /= SHRINK; dive.goal = 0.42; dive.looped?.(1); this.on = false; dive.turnBy = 0; this.onEnd?.(); return;
     }
     const d = Math.exp(Math.log(a.d) + (Math.log(b.d) - Math.log(a.d)) * k), site = dive.site;
     const A = Number.isNaN(a.x) ? site : a, B = Number.isNaN(b.x) ? site : b;

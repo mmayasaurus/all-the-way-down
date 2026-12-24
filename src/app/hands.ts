@@ -47,8 +47,18 @@ export class Hands {
     window.addEventListener('blur', () => { this.keys = 0; this.pads.clear(); hooks.rewind(false); });
   }
 
+  /** A game controller, if one is plugged in: its standard buttons and left stick. */
+  private gamepad(): number {
+    let b = 0;
+    for (const g of navigator.getGamepads?.() ?? []) {
+      if (!g?.connected) continue;
+      [[14, 1], [15, 2], [12, 4], [13, 8], [0, 16], [1, 32], [9, 64], [8, 128]].forEach(([i, bit]) => { if (g.buttons[i]?.pressed) b |= bit; });
+      const [x = 0, y = 0] = g.axes; b |= (x < -0.5 ? 1 : 0) | (x > 0.5 ? 2 : 0) | (y < -0.5 ? 4 : 0) | (y > 0.5 ? 8 : 0);
+    }
+    return b;
+  }
   /** The console's buttons that are held down, one bit each. */
-  get bits(): number { let b = this.keys; for (const v of this.pads.values()) b |= v; return b; }
+  get bits(): number { let b = this.keys | this.gamepad(); for (const v of this.pads.values()) b |= v; return b; }
   /** Fingers or mouse buttons moving the view right now. */
   get held(): number { return this.touches.size; }
 

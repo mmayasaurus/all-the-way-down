@@ -15,6 +15,8 @@ export interface View {
   bit?: { value: number; what: string };
   /** the transistor in the middle, if we are close enough to single one out */
   gate?: { p: boolean; on: boolean; cut: boolean };
+  /** how many atoms we have fallen through */
+  level: number;
 }
 let transistors = 0;
 export function countTransistors(layout: Layout): number {
@@ -29,6 +31,11 @@ const near = (t: { x: number; y: number }, x: number, y: number, r: number) => M
 export function describe(v: View): Words {
   const { width: w, target: t, chip, last } = v;
   if (last.halted) return { title: 'The processor has given up', body: 'It hit an instruction that makes no sense and stopped. Mend what you broke, or start the game again.' };
+  if (w > 0.11 && v.level) {
+    const n = Math.abs(v.level), inside = v.level > 0;
+    if (n === 1) return { title: inside ? 'A game console inside an atom' : 'So this one was inside an atom too', body: inside ? 'The one you started with is out there somewhere, a billion times bigger. This one runs the same game, on the same chip. You can keep going.' : 'You came out of the console you started with, and here is the one it was in. You can keep going.' };
+    return { title: `${n} consoles ${inside ? 'in' : 'out'}`, body: `This one is ${'a billion '.repeat(Math.min(n, 4)).trim().replace(/ a billion/g, ' times a billion')}${n > 4 ? ' and so on' : ''} times ${inside ? 'smaller' : 'bigger'} than the first. It’s consoles all the way ${inside ? 'down' : 'up'}.` };
+  }
   if (w > 0.11) return { title: 'A game console made of 1s and 0s', body: `The plastic is pretend. The chip is not: it is a finished design, drawn for a real factory, and its ${Math.round(countTransistors(v.layout) / 1000)},000 transistors are running this game right now.` };
   if (w > 0.017) {
     if (Math.abs(t.x / MM - SCREEN.x) < SCREEN.size / 2 && Math.abs(t.y / MM - SCREEN.y) < SCREEN.size / 2 && w < 0.06) return { title: 'The screen', body: 'It has 128 rows of 128 dots, and no memory for a second copy. The chip paints each dot as it goes.' };

@@ -61,6 +61,13 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .gauge button.mark.here { font-weight: 760; }
 .gauge .turtle { position: absolute; right: -5px; width: 30px; height: 30px; margin-top: -15px; pointer-events: none; will-change: top; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.28)); }
 
+.gauge .like { position: absolute; right: 100px; transform: translateY(-50%); white-space: nowrap; font-size: 13px; font-weight: 600; font-variation-settings: "CASL" 1, "MONO" 0, "slnt" -8; opacity: 0; transition: opacity 0.35s; pointer-events: none; }
+.gauge .like.on { opacity: 0.85; }
+
+.source { margin-top: 9px; font-size: 13.5px; font-weight: 520; opacity: 0.92; }
+.source[hidden] { display: none; }
+.source code { display: block; width: fit-content; max-width: 100%; margin-top: 3px; padding: 3px 9px; border-radius: 6px; background: #ffffff14; color: #ffd08a; font: inherit; font-variation-settings: "MONO" 1, "CASL" 0.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .mini { right: var(--gap); bottom: var(--gap); width: 132px; opacity: 0; transform: translateY(8px); transition: opacity 0.4s, transform 0.4s; pointer-events: none; text-align: right; font-size: 12.5px; font-weight: 520; }
 .mini.on { opacity: 1; transform: none; pointer-events: auto; }
 .mini canvas { display: block; width: 132px; height: 132px; image-rendering: pixelated; border-radius: 9px; background: #000; box-shadow: 0 0 0 3px #0b0d11, 0 0 0 4px rgb(255 255 255 / 0.14); }
@@ -87,6 +94,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
   .caption { bottom: calc(66px + env(safe-area-inset-bottom)); width: calc(100vw - 2 * var(--gap)); font-size: 15px; }
   .gauge { height: 38vh; transform: translateY(-62%); width: 74px; }
   .gauge button.mark:not(.here) { color: transparent; }
+  .gauge .like { display: none; }
   .gauge button.mark::after { background: var(--ink); }
   .caption .pace { flex-wrap: wrap; row-gap: 6px; }
   .mini { bottom: auto; top: calc(var(--gap) + 34px); left: var(--gap); right: auto; text-align: left; width: 104px; }

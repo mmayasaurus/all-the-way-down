@@ -14,11 +14,14 @@ const circle = (x: number, y: number, r: number) => { const p = new THREE.Path()
 
 export interface ConsoleHooks { stateTex: THREE.Texture; netOf: (pin: string) => number; /** landing pads on the chip, in millimetres from its middle */ pads: { x: number; y: number; side: string }[]; }
 
+/** Shell colours, from the first console inwards: sea green, grape, atomic orange, ice blue, raspberry. */
+const SHELLS = [0x1fae8c, 0x7a55c7, 0xe07a2c, 0x3f8fd6, 0xd0476f];
+
 export class Handheld {
   readonly group = new THREE.Group();
   /** parts that melt away as the camera goes through them */
   private readonly shell = new THREE.Group();
-  private readonly shellMats: { m: THREE.MeshPhysicalMaterial; o: number }[] = [];
+  private readonly shellMats: { m: THREE.MeshPhysicalMaterial; o: number; color?: THREE.Color }[] = [];
   readonly screenTex: THREE.DataTexture;
   private readonly screenData = new Uint8Array(128 * 128);
   private readonly palTex: THREE.DataTexture;
@@ -55,6 +58,13 @@ export class Handheld {
   melt(k: number): void {
     this.shell.visible = k < 0.99;
     for (const { m, o } of this.shellMats) m.opacity = o * (1 - k);
+  }
+  private readonly tints = SHELLS.map((c) => new THREE.Color(c)); private painted = 0;
+  /** Each console further in is moulded in another colour, so that you can tell you have arrived somewhere new. */
+  paint(level: number): void {
+    const n = SHELLS.length, k = ((level % n) + n) % n; if (k === this.painted) return; this.painted = k;
+    const from = { h: 0, s: 0, l: 0 }, to = { h: 0, s: 0, l: 0 }, c = { h: 0, s: 0, l: 0 }; this.tints[0].getHSL(from); this.tints[k].getHSL(to);
+    for (const { m, color } of this.shellMats) if (color) { color.getHSL(c); m.color.setHSL(c.h + to.h - from.h, Math.min(1, c.s * (to.s / from.s)), Math.min(1, c.l * (to.l / from.l))); }
   }
   press(bits: number): void {
     this.caps.forEach((c, i) => { const want = this.capZ[i] - (bits >> i & 1 ? 1.1 : 0); c.position.z += (want - c.position.z) * 0.4; });
@@ -94,9 +104,9 @@ export class Handheld {
   private body(): void {
     const plastic = (color: number, o: number, extra: THREE.MeshPhysicalMaterialParameters = {}) => {
       const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, transparent: true, opacity: o, depthWrite: false, envMapIntensity: 0.55, specularIntensity: 0.8, ...extra });
-      this.shellMats.push({ m, o }); return m;
+      this.shellMats.push({ m, o, color: m.color.clone() }); return m;
     };
-    const { w, h, r } = BODY, glass = 0x1fae8c;
+    const { w, h, r } = BODY, glass = SHELLS[0];
     const front = rounded(w, h, r);
     front.holes.push(new THREE.Path(rounded(SCREEN.size + 9, SCREEN.size + 9, 5, SCREEN.x, SCREEN.y).getPoints(12).reverse()));
     front.holes.push(circle(DPAD.x, DPAD.y, 14.4), circle(BUTTONS.x + 6.6, BUTTONS.y + 4.4, 6.5), circle(BUTTONS.x - 6.6, BUTTONS.y - 4.4, 6.5));

@@ -2,6 +2,7 @@ import '@fontsource-variable/recursive/full.css';
 import * as THREE from 'three';
 import { loadChip, loadLively } from './app/files.ts';
 import { Hands } from './app/hands.ts';
+import { Links, parse } from './app/links.ts';
 import { Probe } from './app/probe.ts';
 import { Program } from './app/program.ts';
 import { Finder } from './data/find.ts';
@@ -146,6 +147,15 @@ async function start() {
     if (breaking && rig.dist < 3e-5) { const f = find.fetNear(...at, 60); if (f) breaker.toggle(f); } else dive.zoom(0.45, nx, ny);
   }
 
+  // --- links to places ---
+  const links = new Links(rig, dive, atlas);
+  function goTo(hash: string) {
+    const to = parse(hash); if (!to) return;
+    for (const [i, f] of to.cuts) breaker.cut(i, f);
+    if (to.at) { hud.hint(undefined); dive.visit(atlas.place(to.at.x, to.at.y), to.at.dist); }
+  }
+  let arrived = false; setTimeout(() => { goTo(location.hash); arrived = true; }, 1300); window.addEventListener('hashchange', () => goTo(location.hash));
+
   // Zooming in, drift towards something worth seeing: a gate, a memory cell, and at last one transistor.
   dive.magnet = (x, y) => {
     if (rig.dist < 2e-8) return dive.site;
@@ -209,6 +219,9 @@ async function start() {
     const v = f.g < die.volts.length ? die.volts[f.g] > 127 : f.g === 1, cut = !!inner.broken.get(f.inst)?.get(f.fet); return { p: f.p, on: !cut && v !== f.p, cut };
   }
 
+  /** How many atoms we have fallen through. */
+  let level = 0; dive.looped = (way) => { level += way; };
+
   // --- time ---
   const clocks = clockTree(chip); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clocks.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }
   let kept = 1, sentPace = -1, sentKeys = -1, sentWatch = '';
@@ -236,6 +249,7 @@ async function start() {
     if (hands.bits !== sentKeys) { sentKeys = hands.bits; send({ t: 'keys', bits: sentKeys }); }
     const hz = pace(), inside = rig.home.s !== 1;
 
+    toy.paint(level + (inside ? 1 : 0));
     toy.group.visible = rig.far > 1e-3 && (!inside || rig.dist < 4e-9); toy.melt(1 - along(rig.far, [[0.06, 0], [0.12, 1]])); toy.press(hands.bits); toy.update(dt);
     rig.placeHome(toy.group, 0, 0, 0, MM);
 
@@ -249,12 +263,13 @@ async function start() {
     drawOutline();
 
     if (last) {
-      hud.say(tour.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere() }));
+      hud.say(tour.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere(), level }));
+      hud.running(hz < SLOW && !tour.on && rig.dist > 1e-7 && !inside ? program.whereIs(last.pc) : undefined);
       hud.screen(last, rig.far < 0.028 || (inside && rig.dist > 1.6e-9));
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
       editor.update(last, paused || hz < SLOW); marks.update(last, atlas.project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6);
     }
-    probe.update(last, breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !tour.on);
+    probe.update(last, breaking && rig.dist < 3e-5); breaker.update(); names.update(rig.dist, atlas.project, !inside && !tour.on); if (arrived && !tour.on) links.update(dt, breaker.list);
     stage.render(); requestAnimationFrame(loop);
   };
 
