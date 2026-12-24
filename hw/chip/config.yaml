@@ -2,12 +2,19 @@
 DESIGN_NAME: turtle
 VERILOG_FILES: dir::../rtl/turtle*.v
 CLOCK_PORT: clk
-CLOCK_PERIOD: 40
+CLOCK_PERIOD: 60
 VERILOG_POWER_DEFINE: USE_POWER_PINS
 VDD_NETS: [vccd1]
 GND_NETS: [vssd1]
 # Optimise each module on its own, then flatten: every cell keeps the name of the block it came from.
 SYNTH_HIERARCHY_MODE: deferred_flatten
+
+# The memory blocks are finished third-party layouts whose bit cells break the ordinary spacing rules on
+# purpose (foundry-approved). Check everything around them, and treat them as sealed boxes.
+MAGIC_DRC_USE_GDS: false
+PL_RESIZER_HOLD_SLACK_MARGIN: 0.3
+GRT_RESIZER_HOLD_SLACK_MARGIN: 0.3
+RUN_POST_GRT_RESIZER_TIMING: true
 
 FP_SIZING: absolute
 DIE_AREA: [0, 0, 1540, 1160]

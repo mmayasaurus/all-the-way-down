@@ -11,3 +11,4 @@ hw/isa/riscv-tests/
 hw/**/runs/
 hw/tb/obj/
 hw/tb/obj.log
+__pycache__/
