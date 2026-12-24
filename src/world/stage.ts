@@ -19,7 +19,8 @@ export class Stage {
   day = 1;
 
   constructor(canvasParent: HTMLElement, camera: THREE.Camera) {
-    const r = (this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance', antialias: false }));
+    let made: THREE.WebGLRenderer; try { made = new THREE.WebGLRenderer({ powerPreference: 'high-performance', antialias: false }); } catch { throw new Error('This page draws with WebGL, and this browser would not start it.'); }
+    const r = (this.renderer = made);
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1;
     canvasParent.append(r.domElement);
     this.scene.environment = daylight(r);

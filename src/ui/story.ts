@@ -60,7 +60,11 @@ export function describe(v: View): Words {
   }
   if (w > 9e-8 && (!c || !block)) return { title: 'Between the gates', body: 'Not every spot has a gate on it. Slide around: there is one close by.' };
   const cw = c ? cellWords(chip.types[c.t].name) : undefined;
-  if (w > 1.5e-6 && cw && block) return { title: cw.name, body: `${cw.rule} This one belongs to ${block[0]}, ${block[1]}.` };
+  if (w > 1.5e-6 && cw && block && c) {
+    const type = chip.types[c.t], seen = new Set(['VPWR', 'VGND', 'VPB', 'VNB']);
+    const pins = type.pins.length > 7 ? [] : type.pins.map(([name, d], i) => ({ name, on: (c.p![i] >= 0 ? v.volts[c.p![i]] : 0) > 127, out: d === 'o' })).filter((p) => !seen.has(p.name)).sort((a, b) => Number(a.out) - Number(b.out));
+    return { title: cw.name, body: `${cw.rule} This one belongs to ${block[0]}, ${block[1]}.`, pins };
+  }
   if (w > 9e-8) {
     const g = v.gate, who = g?.p ? 'gaps where electrons are missing' : 'electrons';
     if (g?.cut) return { title: 'You cut this one', body: 'Whatever its gate says, nothing will ever cross here again. Tap it with the Break tool to join it up.' };

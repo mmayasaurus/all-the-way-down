@@ -15,7 +15,7 @@ export const TURTLE = `<svg viewBox="-16 -16 32 32" aria-hidden="true"><g class=
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, html = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; return e; };
 
-export interface Words { title: string; body: string; }
+export interface Words { title: string; body: string; /** live inputs and outputs of the gate being described */ pins?: { name: string; on: boolean; out: boolean }[]; }
 export interface Mark { width: number; label: string; }
 /** Things of about the size you are looking at. `width` is how much fits across the view, in metres. */
 export const MARKS: Mark[] = [
@@ -32,6 +32,7 @@ export class Hud {
   private readonly words = el('div', 'words');
   private readonly title = el('h2', '');
   private readonly body = el('p', '');
+  private readonly pins = el('div', 'pins');
   private readonly paceText = el('span', '');
   private readonly pauseBtn = el('button', '', 'Pause');
   private readonly stepBtn = el('button', '', 'One tick');
@@ -54,8 +55,8 @@ export class Hud {
   constructor(parent: HTMLElement, hooks: HudHooks) {
     this.name.style.margin = '0';
     const tools = el('div', 'tools');
-    for (const [id, label, toggle] of [['games', 'Games', true], ['break', 'Break', true], ['code', 'Code', true], ['sound', 'Sound', true], ['tour', 'Tour', true]] as const) {
-      const b = el('button', id, label); if (toggle) b.setAttribute('aria-pressed', 'false');
+    for (const [id, label, toggle] of [['games', 'Games', true], ['break', 'Break', true], ['code', 'Code', true], ['sound', 'Sound', true], ['tour', 'Tour', true], ['about', 'About', true]] as const) {
+      const b = el('button', `tool-${id}`, label); if (toggle) b.setAttribute('aria-pressed', 'false');
       b.addEventListener('click', () => { const on = b.getAttribute('aria-pressed') !== 'true'; this.press(id, on); hooks.tool(id, on); });
       this.tools.set(id, b); tools.append(b);
     }
@@ -66,7 +67,7 @@ export class Hud {
     this.backBtn.addEventListener('pointerdown', back(true)); for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) this.backBtn.addEventListener(t, back(false));
     this.backBtn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); hooks.rewind(true); } }); this.backBtn.addEventListener('keyup', back(false));
     pace.append(this.paceText, this.pauseBtn, this.backBtn, this.rushBtn, this.stepBtn); this.stepBtn.hidden = true;
-    this.words.append(this.title, this.body); cap.append(this.words, pace);
+    this.words.append(this.title, this.body); cap.append(this.words, this.pins, pace);
     cap.setAttribute('aria-live', 'polite');
     const gauge = el('nav', 'gauge'); gauge.setAttribute('aria-label', 'Depth'); gauge.append(el('div', 'rail'));
     for (const m of MARKS) { const b = el('button', 'mark', m.label); b.style.top = `${this.at(m.width) * 100}%`; b.addEventListener('click', () => hooks.fly(m.width)); gauge.append(b); this.marks.push([m, b]); }
@@ -80,7 +81,12 @@ export class Hud {
 
   press(id: string, on: boolean): void { this.tools.get(id)?.setAttribute('aria-pressed', String(on)); }
   hint(text: string | undefined): void { if (text) this.hintEl.textContent = text; this.hintEl.classList.toggle('off', !text); }
-  say(w: Words): void { this.next = w; }
+  say(w: Words): void {
+    this.next = w; const p = w.pins ?? [], key = p.map((q) => q.name + (q.out ? '>' : '')).join(); this.pins.hidden = !p.length;
+    if (key !== this.pinKey) { this.pinKey = key; this.pins.replaceChildren(...p.map((q) => { const e = el('span', q.out ? 'pin out' : 'pin'); e.append(q.name, el('b', '')); return e; })); }
+    p.forEach((q, i) => { const e = this.pins.children[i]; e.classList.toggle('on', q.on); e.lastElementChild!.textContent = q.on ? '1' : '0'; });
+  }
+  private pinKey = '';
 
   update(now: number, width: number, day: number, pace: string, paused: boolean, rushing: boolean, slow: boolean): void {
     const s = document.documentElement.style, d = Math.round(day * 50) / 50, deep = Math.min(1, Math.max(0, (TOP - Math.log10(width)) / 4.6));

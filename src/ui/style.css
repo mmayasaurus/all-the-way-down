@@ -35,7 +35,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .tools button { padding: 9px 11px; border-radius: 999px; transition: background 0.15s, color 0.15s; }
 .tools button:hover { background: color-mix(in oklab, var(--ink) 12%, transparent); }
 .tools button[aria-pressed="true"] { background: var(--sun); color: #23200f; }
-.tools button.break[aria-pressed="true"] { background: var(--coral); color: #2c0d08; }
+.tools button.tool-break[aria-pressed="true"] { background: var(--coral); color: #2c0d08; }
 
 .caption { left: var(--gap); bottom: var(--gap); width: min(27rem, calc(100vw - 2 * var(--gap) - 84px)); text-wrap: pretty; }
 /* Something quiet to read against when the chip is busy: the edges of the picture fall into shade. */
@@ -49,7 +49,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .caption p { margin: 0; font-weight: 430; }
 .caption .pace { margin-top: 10px; display: inline-flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 560; min-height: 30px; }
 .caption .pace .dial { width: 17px; height: 17px; flex: none; }
-.caption .pace button { border-radius: 999px; padding: 4px 11px; background: color-mix(in oklab, var(--ink) 13%, transparent); }
+.caption .pace button { white-space: nowrap; border-radius: 999px; padding: 4px 11px; background: color-mix(in oklab, var(--ink) 13%, transparent); }
 .caption .pace button:hover { background: color-mix(in oklab, var(--ink) 24%, transparent); }
 
 /* The gauge: how deep are we? A turtle swims down a ruler. */
@@ -148,3 +148,24 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .bits { position: fixed; inset: 0; pointer-events: none; overflow: hidden; transition: opacity 0.3s; }
 .bits i { position: absolute; left: 0; top: 0; width: 24px; height: 28px; display: grid; place-content: center; border-radius: 7px; background: #0b2b29e6; color: #86aaa3; font-style: normal; font-weight: 750; font-size: 17px; font-variation-settings: "MONO" 1, "CASL" 0; }
 .bits i.one { background: var(--sun); color: #2b2008; box-shadow: 0 0 18px #ffa53a99; }
+
+.pins { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; font-size: 13px; font-variation-settings: "MONO" 1, "CASL" 0; }
+.pins[hidden] { display: none; }
+.pin { display: inline-flex; gap: 7px; padding: 2px 9px; border-radius: 6px; background: #ffffff14; color: #b7cbc6; }
+.pin b { font-weight: 800; }
+.pin.on { background: var(--sun); color: #2b2008; }
+.pin.out { margin-left: 14px; position: relative; }
+.pin.out::before { content: ""; position: absolute; left: -13px; top: 50%; width: 8px; height: 2px; margin-top: -1px; background: #b7cbc6; }
+
+.names { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.names span { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 14px; font-weight: 640; color: #eaf6ef; text-shadow: 0 0 3px #04080d, 0 0 7px #04080d, 0 0 14px #04080d, 0 0 14px #04080d; font-variation-settings: "CASL" 0.4, "MONO" 0; }
+.names .big { font-size: 16px; font-weight: 720; }
+.names .pad { font-size: 12.5px; }
+
+.about { left: var(--gap); bottom: var(--gap); width: min(32rem, calc(100vw - 2 * var(--gap))); max-height: calc(100vh - 2 * var(--gap) - 50px); overflow: auto; }
+.about h3 { font-size: 21px; margin-bottom: 6px; }
+.about h3:not(:first-child) { margin-top: 18px; }
+.about p { margin: 0 0 9px; }
+.about .fine { font-size: 13.5px; color: #a9d6c9; margin-bottom: 0; }
+.about a { color: var(--sun); }
+@media (max-width: 720px) { .about { bottom: calc(60px + env(safe-area-inset-bottom)); max-height: 66vh; } .tools button { padding: 11px 8px; font-size: 14px; } }

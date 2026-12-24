@@ -52,6 +52,15 @@ export class Finder {
     for (const i of this.cellsNear(x, y, r)) if (this.chipCell(i)) for (const f of this.fets(i)) { const d = Math.hypot(Math.max(f.x0 - x, 0, x - f.x1), Math.max(f.y0 - y, 0, y - f.y1)); if (d < bd) { bd = d; best = f; } }
     return best;
   }
+  /** The topmost routed wire under a point, looking only at layers from `low` to `high`. */
+  wireAt(x: number, y: number, low: number, high: number): number {
+    const L = this.layout, box = L.get('wireBox'), layer = L.get('wireLayer'), net = L.get('wireNet'), G = 4096;
+    if (!this.wires) { this.wires = new Map(); for (let i = 0; i < layer.length; i++) for (let gx = Math.floor(box[i * 4] / G); gx <= Math.floor(box[i * 4 + 2] / G); gx++) for (let gy = Math.floor(box[i * 4 + 1] / G); gy <= Math.floor(box[i * 4 + 3] / G); gy++) { const k = gx * 4096 + gy; (this.wires.get(k) ?? this.wires.set(k, []).get(k)!).push(i); } }
+    let best = -1, top = -1;
+    for (const i of this.wires.get(Math.floor(x / G) * 4096 + Math.floor(y / G)) ?? []) { const l = layer[i]; if (l < low || l > high || l <= top || net[i] < 2 || net[i] === 65535) continue; if (x >= box[i * 4] - 12 && x <= box[i * 4 + 2] + 12 && y >= box[i * 4 + 1] - 12 && y <= box[i * 4 + 3] + 12) { top = l; best = net[i]; } }
+    return best;
+  }
+  private wires: Map<number, number[]> | undefined;
   /** The nearest memory cell to a point in a memory block: the middle of one of its transistors, and its outline. */
   bitNear(x: number, y: number): { x: number; y: number; box: [number, number, number, number]; bit: number } | undefined {
     const L = this.layout, bi = this.memoryAt(x, y); if (bi < 0) return undefined;

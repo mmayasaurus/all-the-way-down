@@ -7,12 +7,14 @@ import { pads as landings } from './data/pads.ts';
 import { CARTS, type Cart } from './games/index.ts';
 import { sizeOf } from './lang/ast.ts';
 import { compile } from './lang/index.ts';
-import type { Chip } from './sim/chip.ts';
+import { type Chip, drivers } from './sim/chip.ts';
 import type { FromSim, SimFrame, ToSim } from './sim/worker.ts';
+import { about } from './ui/about.ts';
 import { BitMarks } from './ui/bits.ts';
 import { Breaker } from './ui/breaker.ts';
 import { Editor, fromLink, titleOf } from './ui/editor.ts';
 import { Hud, TURTLE } from './ui/hud.ts';
+import { PlaceNames } from './ui/places.ts';
 import { Shelf } from './ui/shelf.ts';
 import { blockOf, cellWords } from './ui/words.ts';
 import { Speaker } from './ui/sound.ts';
@@ -54,7 +56,14 @@ async function start() {
   tour.onEnd = () => { hud.press('tour', false); document.body.classList.remove('touring'); };
 
   let shiftX = 0, shiftY = 0;
-  const size = () => stage.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio), rig.camera);
+  /** Sharpness gives way before smoothness does. */
+  let sharp = 1, slowFor = 0;
+  const size = () => stage.resize(innerWidth, innerHeight, Math.min(2, devicePixelRatio) * sharp, rig.camera);
+  const adapt = (dt: number, real: number) => {
+    if (document.hidden || real > 0.4) return;                       // came back from another tab
+    slowFor = real > 0.0235 ? slowFor + dt : Math.max(0, slowFor - dt * 2);
+    if (slowFor > 1.2 && sharp > 0.4) { sharp *= 0.8; slowFor = 0; size(); }
+  };
   window.addEventListener('resize', size); size();
 
   // --- the simulation ---
@@ -87,17 +96,19 @@ async function start() {
   const hud = new Hud(document.body, {
     fly, home: () => fly(0.24), pause: () => { paused = !paused; }, rush: () => { rushing = !rushing; }, rewind: (on) => { if (on !== rewinding) { rewinding = on; send({ t: 'rewind', on }); } }, step: () => send({ t: 'step' }),
     tool: (name, on) => {
-      if (on && name !== 'sound') for (const other of ['games', 'break', 'code', 'tour']) if (other !== name && hud.tools.get(other)!.getAttribute('aria-pressed') === 'true') { hud.press(other, false); shut(other); }
+      if (on && name !== 'sound') for (const other of ['games', 'break', 'code', 'tour', 'about']) if (other !== name && hud.tools.get(other)!.getAttribute('aria-pressed') === 'true') { hud.press(other, false); shut(other); }
       if (name === 'tour') { if (on) { paused = false; const seen: SimFrame[] = [], look = setInterval(() => { if (last) seen.push(last); if (seen.length < 6) return; clearInterval(look); if (hud.tools.get('tour')!.getAttribute('aria-pressed') === 'true' && tour.start(seen, seen[5])) document.body.classList.add('touring'); }, 130); } else tour.stop(); }
+      if (name === 'break' && on && !breaker.lively.length) grab('chip/lively.json').then((r) => r.json() as Promise<[number, number][]>).then((l) => { breaker.lively = l; }).catch(() => { /* then any transistor will do */ });
+      if (name === 'about') aboutPanel.hidden = !on;
       if (name === 'games') shelf.show(on);
       if (name === 'code') { if (!on) marks.clear(); editor.show(on).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e))); if (on) editor.open(cart.source); }
-      document.body.classList.toggle('busy', ['games', 'break', 'code'].some((t) => hud.tools.get(t)!.getAttribute('aria-pressed') === 'true'));
+      document.body.classList.toggle('busy', ['games', 'break', 'code', 'about'].some((t) => hud.tools.get(t)!.getAttribute('aria-pressed') === 'true'));
       hud.hint(undefined);
       if (name === 'sound') { send({ t: 'sound', on }); if (on) speaker.start().catch((e: unknown) => { hud.press('sound', false); hud.hint(`No sound: ${e instanceof Error ? e.message : String(e)}`); }); else speaker.stop(); }
       if (name === 'break') { breaking = on; canvas.style.cursor = on ? 'crosshair' : ''; breaker.show(on); } },
   });
   const breaker = new Breaker(hud.root, chip, find, inner, layout.get('instType').length, { send, visit: (x, y) => dive.visit(place(x, y), 1.9e-6), project: (x, y) => project(x, y), transistors: countTransistors(layout) });
-  const shut = (name: string) => { if (name === 'tour') tour.stop(); if (name === 'games') shelf.show(false); if (name === 'code') { void editor.show(false); marks.clear(); } if (name === 'break') { breaking = false; canvas.style.cursor = ''; breaker.show(false); } };
+  const shut = (name: string) => { if (name === 'tour') tour.stop(); if (name === 'games') shelf.show(false); if (name === 'about') aboutPanel.hidden = true; if (name === 'code') { void editor.show(false); marks.clear(); } if (name === 'break') { breaking = false; canvas.style.cursor = ''; breaker.show(false); } };
   const insert = (c: Cart, made = compile(c.source)) => {
     const program = made.bytes, same = c.id === 'own' && cart.id === 'own' && c.title === cart.title; cart = c; shelf.mark(c);
     const go = () => { built = made; send({ t: 'cart', program }); };
@@ -105,6 +116,7 @@ async function start() {
   };
   const shelf = new Shelf(hud.root, (c) => { insert(c); if (location.hash) history.replaceState(null, '', location.pathname + location.search); }, () => { hud.press('games', false); shelf.show(false); hud.tools.get('code')!.click(); });
   shelf.mark(cart);
+  const aboutPanel = about(hud.root), names = new PlaceNames(document.body, chip, layout, find);
   const marks = new BitMarks(document.body, memory);
   const editor = new Editor(hud.root, memory, {
     run: (made) => insert(mine(editor.source), made), close: () => hud.tools.get('code')!.click(),
@@ -209,8 +221,8 @@ async function start() {
   Object.assign(window, { rig, tour, die, deep, dive, toy, stage, send, find, inner, chip, layout, nodes, hud, sim: () => last, focusCell: () => inst });
   let then = performance.now();
   const loop = (now: number) => {
-    const dt = Math.min(0.05, (now - then) / 1000); then = now;
-    slide(dt); dive.update(dt); rig.apply(); stage.update(rig);
+    const real = (now - then) / 1000, dt = Math.min(0.05, real); then = now; if (now > 6000) adapt(dt, real);
+    slide(dt); sway(now); dive.update(dt); rig.apply(); stage.update(rig);
     const bits = keys | padKeys(); if (bits !== sentKeys) { sentKeys = bits; send({ t: 'keys', bits }); }
     toy.group.visible = rig.far > 1e-3 && (rig.home.s === 1 || rig.dist < 4e-9); toy.melt(1 - along(rig.far, [[0.06, 0], [0.12, 1]])); toy.press(bits); toy.update(dt);
     rig.placeHome(toy.group, 0, 0, 0, MM);
@@ -237,16 +249,26 @@ async function start() {
       hud.screen(last, rig.far < 0.028 || rig.home.s !== 1 && rig.dist > 1.6e-9);
     }
     if (last) { editor.update(last, paused || hz < 100); marks.update(last, project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6); }
-    hud.update(now, viewWidth(), stage.day, rewinding && last ? `${Math.max(0, Math.round(last.history))} seconds of the past left` : paused ? 'Time is stopped' : hz >= FULL * 0.98 ? `${innerWidth > 720 ? 'Real time: ' : ''}${FULL.toLocaleString('en')} ticks a second` : cap(secondOf(hz)), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
-    hover(); breaker.update();
+    hud.update(now, viewWidth(), stage.day, rewinding && last ? `${Math.max(0, Math.round(last.history))} seconds of the past left` : paused ? 'Time is stopped' : hz >= FULL * 0.98 ? speed() : cap(secondOf(hz)), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
+    hover(); breaker.update(); names.update(rig.dist, project, rig.home.s === 1 && !tour.on);
     stage.render(); requestAnimationFrame(loop);
   };
+  let kept = 1;
+  /** What the clock is really doing. A slow device may not manage full speed, and should say so. */
+  function speed(): string {
+    kept += ((last ? last.hz : FULL) / FULL - kept) * 0.02; const ok = kept > 0.93;
+    return ok ? `${innerWidth > 720 ? 'Real time: ' : ''}${FULL.toLocaleString('en')} ticks a second` : `${(Math.round((kept * FULL) / 5000) * 5000).toLocaleString('en')} ticks a second, all this device can manage`;
+  }
   /** The transistor in the middle of the view, and whether it is conducting. */
   function gateHere(): { p: boolean; on: boolean; cut: boolean } | undefined {
     const [x, y] = spot(rig.target), f = find.fetNear(x, y, 40); if (!f) return undefined;
     const v = f.g < die.volts.length ? die.volts[f.g] > 127 : f.g === 1, cut = !!inner.broken.get(f.inst)?.get(f.fet); return { p: f.p, on: !cut && v !== f.p, cut };
   }
   const clockish = new Set<number>(); for (const c of chip.cells) { const t = chip.types[c.t]; if (t.ff && c.p) clockish.add(c.p[t.pins.findIndex(([p]) => p === t.ff!.clock)]); }
+  let touched = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  for (const t of ['pointerdown', 'wheel', 'keydown']) window.addEventListener(t, () => { if (!touched) { touched = true; } }, { passive: true, capture: true });
+  /** Until somebody picks it up, the console turns a little this way and that. */
+  function sway(now: number) { if (touched || rig.dist < 0.3) return; const t = now / 1000; dive.turnBy = Math.sin(t * 0.55) * 0.16; dive.leanBy = Math.sin(t * 0.41 + 1) * 0.07; }
   /** Move the picture over so that an open panel does not cover what you are looking at. */
   function slide(dt: number) {
     const p = document.querySelector<HTMLElement>('.panel:not([hidden])'), r = p?.getBoundingClientRect(), wide = innerWidth > 720;
@@ -257,13 +279,23 @@ async function start() {
     if (shiftX || shiftY) rig.camera.setViewOffset(innerWidth, innerHeight, -shiftX, -shiftY, innerWidth, innerHeight); else rig.camera.clearViewOffset();
   }
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
+  const fanout = new Uint16Array(chip.nets.length); for (const c of chip.cells) c.p?.forEach((n, i) => { if (n > 1 && chip.types[c.t].pins[i][1] === 'i' && !/diode/.test(chip.types[c.t].name)) fanout[n]++; });
+  const drv = drivers(chip); let lit = -1;
+  const light = (net: number) => { if (net === lit) return; if (lit >= 0) die.mark(lit, 0); lit = net; if (net >= 0) die.mark(net, 255); };
+  /** Say what is under the pointer; if it is a wire, light it from end to end. */
   function hover() {
-    if (!pointer || touches.size || rig.dist > 2.2e-3 || rig.dist < 1.5e-6 || !dive.onDie) { hud.label(undefined); return; }
-    const h = rig.hit(...at(pointer), DIE.z + dive.dieFocus(rig.dist)); if (!h) { hud.label(undefined); return; }
-    const [x, y] = spot(h), i = find.cellsNear(x, y, rig.dist > 1e-4 ? 900 : 12).find((k) => find.chipCell(k)), c = i === undefined ? undefined : find.chipCell(i);
-    if (find.memoryAt(x, y) >= 0) hud.label('<b>Memory</b>', pointer.clientX + 14, pointer.clientY + 16);
-    else if (c) { const [block] = blockOf(chip, c.m); hud.label(rig.dist > 6e-5 ? `<b>${cap(block)}</b>` : `<b>${cellWords(chip.types[c.t].name).name}</b> in ${block}`, pointer.clientX + 14, pointer.clientY + 16); }
-    else hud.label(undefined);
+    if (!pointer || touches.size || breaking && rig.dist < 3e-5 || rig.dist > 6e-4 || rig.dist < 1.5e-6 || !dive.onDie || document.elementFromPoint(pointer.clientX, pointer.clientY) !== canvas) { hud.label(undefined); light(-1); return; }
+    const h = rig.hit(...at(pointer), DIE.z + dive.dieFocus(rig.dist)); if (!h) { hud.label(undefined); light(-1); return; }
+    const [x, y] = spot(h), show = die.u.uShow.value as number[]; let high = 19; while (high > 9 && show[high] < 0.4) high--;
+    const net = rig.dist < 2.6e-4 ? find.wireAt(x, y, 9, high) : -1; light(net);
+    const px = pointer.clientX + 14, py = pointer.clientY + 16;
+    if (net >= 0) {
+      const d = drv[net], from = d ? chip.cells[d[0]] : undefined, src = from ? `${cellWords(chip.types[from.t].name).name.toLowerCase().replace(/^(nand|nor|and|or|not)\b/, (m) => m.toUpperCase())} in ${blockOf(chip, from.m)[0]}` : 'outside the chip', on = die.volts[net] > 127;
+      hud.label(`<i class="${on ? 'hot' : ''}"></i><b>${on ? 1 : 0}</b> from a ${src}, to ${fanout[net]} ${fanout[net] === 1 ? 'gate' : 'gates'}`.replace('from a outside', 'from outside'), px, py); return;
+    }
+    if (find.memoryAt(x, y) >= 0) { hud.label(undefined); return; }
+    const i = find.cellsNear(x, y, rig.dist > 1e-4 ? 900 : 12).find((k) => find.chipCell(k)), c = i === undefined ? undefined : find.chipCell(i);
+    if (c) { const [block] = blockOf(chip, c.m); hud.label(rig.dist > 6e-5 ? `<b>${cap(block)}</b>` : `<b>${cellWords(chip.types[c.t].name).name}</b> in ${block}`, px, py); } else hud.label(undefined);
   }
   requestAnimationFrame(loop);
 }
