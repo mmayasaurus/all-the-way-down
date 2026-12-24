@@ -1,5 +1,6 @@
 // node scripts/film.ts loop|dot|press out.mp4 [WxH] [first second] [last second] : film the page one frame at a time, with sound.
 // node scripts/film.ts loop out.png WxH 0.5,4.2,... : only the pictures at those moments, as out-0.png and so on.
+// WARM=n lets n frames go by first. PLAIN=1 leaves out the words and the ruler. SCOUT=1 films nothing and reports how long the transistor on the way down is switched on.
 // The page's clock is replaced, and the simulator is told to work out exactly one frame, so nothing is ever dropped.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, openSync, writeSync } from 'node:fs';
@@ -22,7 +23,7 @@ await page.waitForTimeout(2500);
 await page.clock.pauseAt(Date.now() + 1500);
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-await page.evaluate(({ scene, SPEED, LINES }) => {
+await page.evaluate(({ scene, SPEED, LINES, plain }) => {
   const g = window as any, { rig, dive, atlas, tour, hud, stage } = g;
   hud.hint(); dispatchEvent(new KeyboardEvent('keydown', { key: 'F13' }));       // no idle swaying
   const css = document.createElement('style'); document.head.append(css);
@@ -30,6 +31,7 @@ await page.evaluate(({ scene, SPEED, LINES }) => {
   css.textContent = `.tools, .mini, .hint, .tag, .names, .name { display: none !important } .hud, .film { zoom: ${zoom} } .gauge .like { display: none } .gauge .turtle { will-change: auto !important; filter: none !important }
     .film { position: fixed; left: 26px; right: 26px; bottom: 34px; font-size: 40px; font-weight: 830; line-height: 1.05; letter-spacing: -0.02em; font-variation-settings: "CASL" 1, "CRSV" 1, "slnt" -6; color: var(--ink); text-shadow: 0 1px 18px rgb(0 0 0 / calc(0.55 * (1 - var(--ink-day-share)))); }
     ${scene === 'loop' ? '.caption, .shade { display: none !important }' : '.caption .pace button { display: none } .caption { width: 30rem }'}`;
+  if (plain) css.textContent += '.film, .hud { display: none !important }';
   const line = document.createElement('div'); line.className = 'film'; document.body.append(line);
   const heard: number[] = []; g.speaker.play = (v: Float32Array) => { for (const x of v) heard.push(x); }; g.listen = () => heard.splice(0); g.send({ t: 'sound', on: true });
   const yieldTo = () => new Promise<void>((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
@@ -52,11 +54,21 @@ await page.evaluate(({ scene, SPEED, LINES }) => {
   };
   g.at = (v: number) => { t = v; };
   stage.resize(innerWidth, innerHeight, 2, rig.camera);
-}, { scene, SPEED, LINES });
+}, { scene, SPEED, LINES, plain: !!process.env.PLAIN });
 
 if (scene !== 'loop') await page.evaluate((scene) => { (window as any).hud.click('tour'); (document.querySelector(`[data-trip=${scene}]`) as HTMLElement).click(); }, scene);
 const total = scene === 'loop' ? Math.round(await page.evaluate(() => (window as any).length) * FPS) : Infinity, first = Math.round((Number(from) || 0) * FPS), end = Math.min(total, Math.round(Number(to) * FPS));
 process.stdout.write(`${scene}: ${total} frames\n`);
+const warm = async (n: number) => { for (let k = 0; k < n; k++) { await page.evaluate((dt) => (window as any).advance(dt), STEP / 1000); await page.clock.runFor(STEP); } };
+await warm(Number(process.env.WARM ?? 0));
+if (process.env.SCOUT) {
+  let line = '';
+  for (let i = 0; i < 1010; i++) {
+    await page.evaluate((t) => (window as any).at(t), i / FPS); await warm(1); if (i < 770 || i % 12) continue;
+    line += await page.evaluate(() => { const g = window as any, r = g.deep.at((g.rig.target.x - g.deep.anchor.x) / 1e-9); return !r ? '?' : g.die.volts[r.net] > 127 ? '#' : '.'; });
+  }
+  process.stdout.write(`WARM=${process.env.WARM}: ${line}\n`); await browser.close(); process.exit(0);
+}
 if (out.endsWith('.png')) {
   for (const [i, t] of from.split(',').map(Number).entries()) {
     for (let k = 90; k >= 0; k--) { await page.evaluate((t) => (window as any).at(t), Math.max(0, t - k / FPS)); await page.evaluate((dt) => (window as any).advance(dt), STEP / 1000); await page.clock.runFor(STEP); }
