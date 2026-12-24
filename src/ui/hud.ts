@@ -135,8 +135,8 @@ export class Hud {
     g.stroke();
   }
   /** The small copy of the game, for when the real screen is out of sight. */
-  screen(f: SimFrame, on: boolean): void {
-    this.mini.classList.toggle('on', on); this.mini.classList.toggle('two', !!f.other); if (!on) return;
+  screen(f: SimFrame, on: boolean, home = false): void {
+    this.mini.classList.toggle('on', on); this.mini.classList.toggle('two', !!f.other); this.mini.classList.toggle('lone', !!f.other && home); if (!on) return;
     this.paint(this.ctx, f); if (f.other) this.paint(this.ctx2, f.other);
   }
   private paint(to: CanvasRenderingContext2D, { px, palette }: { px: Uint8Array; palette: Uint16Array }): void {

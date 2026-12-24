@@ -52,7 +52,7 @@ export class Tour extends Journey {
     const U = UNIT_NM * 1e-9, L = this.layout, on = (x: number, y: number) => ({ x: DIE.x + (x - L.w / 2) * U, y: DIE.y + (y - L.h / 2) * U });
     const zd = (d: number) => DIE.z + this.dive.dieFocus(d); this.begin();
     const add = (dt: number, x: number, y: number, z: number, d: number, say?: Words, turn = 0, lean = 0) => this.add(dt, x, y, z, d, { say, turn, lean });
-    add(2.2, 0, 0, 0, 0.42, { title: `Why is this dot ${name}?`, body: 'Pick one dot on the screen. We are going to follow it down until there is nothing left to follow.' });
+    add(2.2, 0, 0, 0, this.home, { title: `Why is this dot ${name}?`, body: 'Pick one dot on the screen. We are going to follow it down until there is nothing left to follow.' });
     add(2.6, px * 0.6, py * 0.7, 0, 0.3);
     add(3.6, px, py, zs, 0.011, { title: 'One dot is three lights', body: `Red, green and blue. ${lit[0].toUpperCase() + lit.slice(1)}, and from up there that looks ${name}.` });
     add(4.2, px, py, zs, 0.0032);

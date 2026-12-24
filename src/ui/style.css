@@ -113,6 +113,7 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
   .caption .pace { flex-wrap: wrap; row-gap: 6px; }
   .mini { bottom: auto; top: calc(var(--gap) + 34px); left: var(--gap); right: auto; text-align: left; width: 104px; }
   .mini canvas { width: 104px; height: 104px; }
+  .mini.two canvas { width: 88px; height: 88px; } .mini.lone .mine { display: none; } /* the console itself is that one */
   .hint { bottom: calc(210px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }

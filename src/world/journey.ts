@@ -33,6 +33,11 @@ export class Journey {
 
   constructor(rig: Rig, dive: Dive) { this.rig = rig; this.dive = dive; }
 
+  /** How much further back to stand on a tall, narrow screen, to see as much from left to right. */
+  protected get back(): number { return Math.min(1.9, Math.max(1, 0.95 / this.rig.camera.aspect)); }
+  /** Far enough away to see the whole console. */
+  protected get home(): number { return this.rig.camera.aspect < 0.8 ? 0.5 : 0.42; }
+
   protected begin(): void {
     const { target: t, dist } = this.rig; this.stops.length = 0; this.t = 0; this.acted = 0; this.words = undefined; this.pace = undefined; this.keys = 0;
     this.stops.push({ t: 0, x: t.x, y: t.y, z: t.z, d: dist, turn: 0, lean: 0 });

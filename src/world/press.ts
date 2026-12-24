@@ -61,15 +61,15 @@ export class Press extends Journey {
   start(): boolean {
     const { chip, layout: L, hooks, chain } = this; if (chain.length < 2) return false;
     const U = UNIT_NM * 1e-9, on = (p: { x: number; y: number }) => ({ x: DIE.x + (p.x - L.w / 2) * U, y: DIE.y + (p.y - L.h / 2) * U }), zd = (d: number) => DIE.z + this.dive.dieFocus(d);
-    const near = (dt: number, p: { x: number; y: number }, d: number, more: Parameters<Journey['add']>[5] = {}) => this.add(dt, p.x, p.y, zd(d), d, more);
+    const near = (dt: number, p: { x: number; y: number }, close: number, more: Parameters<Journey['add']>[5] = {}) => { const d = close * (close < 3e-4 ? this.back : 1); this.add(dt, p.x, p.y, zd(d), d, more); };
     const differs = (n: number) => (hooks.frame()?.other?.odd[n] ?? 0) > 127;
     const go = (nets: Iterable<number>, early = false) => { this.lands = undefined; hooks.send({ t: 'until', nets: [...nets], early }); };
     const [, kx, ky] = KEYS[A], [f1, f2] = chain, p1 = on(f1), p2 = on(f2), pad = on(pads(L).find((k) => k.cell >= 0 && chip.cells[k.cell].n === `io_key${A}`) ?? { x: 0, y: L.h / 2 });
     this.begin(); this.note = ''; hooks.restart();
     const title = 'What happens when you press a button?';
-    this.add(2.4, 0, 0, 0, 0.42, { say: { title, body: 'Here are two consoles, alike down to the last bit. In a moment somebody presses A on one of them and leaves the other alone.' }, until: () => { const f = hooks.frame(); return !!f?.ready && f.clocks > 330000; } });
-    this.add(3.6, 0, 0, 0, 0.42);
-    this.add(2.6, (kx - 4) * MM, (ky + 1) * MM, 0, 0.115, { act: () => { this.pace = 0; this.keys = 1 << A; hooks.send({ t: 'whatif', alone: 1 << A }); }, say: { title: 'One finger', body: 'Time is standing still. From now on only one thing is lit: whatever is different in the console that was touched. So far, that is a single strip of copper.' } });
+    this.add(2.4, 0, 0, 0, this.home, { say: { title, body: 'Here are two consoles, alike down to the last bit. In a moment somebody presses A on one of them and leaves the other alone.' }, until: () => { const f = hooks.frame(); return !!f?.ready && f.clocks > 330000; } });
+    this.add(3.6, 0, 0, 0, this.home);
+    this.add(2.6, (kx - 4) * MM, (ky + 1) * MM, 0, 0.115 * this.back, { act: () => { this.pace = 0; this.keys = 1 << A; hooks.send({ t: 'whatif', alone: 1 << A }); }, say: { title: 'One finger', body: 'Time is standing still. From now on only one thing is lit: whatever is different in the console that was touched. So far, that is a single strip of copper.' } });
     // Along the copper, to the chip.
     const route = PCB.routes.find((r) => r.net === `key${A}`)!, from = (p: number[]) => Math.hypot(p[0] - PCB.chip[0], p[1] - PCB.chip[1]), pts = from(route.pts[0]) < from(route.pts[route.pts.length - 1]) ? [...route.pts].reverse() : route.pts, zb = Z.boardTop * MM;
     // Start where the copper comes out from under the button.
@@ -111,8 +111,8 @@ export class Press extends Journey {
     const { layout: L } = this, c = on({ x: L.w / 2, y: L.h / 2 });
     near(4.0, c, 2.5e-3, { act: () => { this.pace = 12000; }, say: { title: 'It is in the memory now', body: 'Every cell that lights up holds a different bit because of one finger, a few thousandths of a second ago.' } });
     near(3.0, c, 2.7e-3, { act: () => { this.pace = FULL / 4; this.keys = 0; } });
-    this.add(4.5, 0, 0, 0, 0.42, { act: () => { this.pace = FULL; }, say: { title: 'One finger, one wire, one bit', body: 'That is all it was. The finger has long gone. The two consoles will never be the same again.' } });
-    this.add(5.5, 0, 0, 0, 0.43);
+    this.add(4.5, 0, 0, 0, this.home * 0.99, { act: () => { this.pace = FULL; }, say: { title: 'One finger, one wire, one bit', body: 'That is all it was. The finger has long gone. The two consoles will never be the same again.' } });
+    this.add(5.5, 0, 0, 0, this.home);
   }
   protected leave(): void { this.hooks.send({ t: 'whatif', alone: 0 }); this.note = ''; }
 }

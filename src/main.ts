@@ -280,7 +280,7 @@ async function start() {
     if (last) {
       hud.say(guide.saying ?? describe({ width: viewHeight(), dist: rig.dist, target: rig.target, chip, layout, find, inst, volts: die.volts, last, spot: atlas.here, broken: inner.count, bit: bitHere(last), gate: gateHere(), level, finished: program.finished(last.pc) }));
       hud.tally(last.other, press.note); hud.running(hz < SLOW && !guide.on && rig.dist > 1e-7 && !inside ? program.whereIs(last.pc) : undefined);
-      hud.screen(last, !!last.other || rig.far < 0.028 || (inside && rig.dist > 1.6e-9));
+      hud.screen(last, !!last.other || rig.far < 0.028 || (inside && rig.dist > 1.6e-9), rig.dist > 0.12);
       hud.update(now, viewHeight(), viewHeight() / rig.home.s, stage.day, paceWords(hz, last), paused, rushing, paceAt(rig.dist) < FULL * 0.9);
       editor.update(last, paused || hz < SLOW); marks.update(last, atlas.project, rig.dist < 1.2e-3 && rig.dist > 1.5e-6);
     }
