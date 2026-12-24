@@ -169,3 +169,13 @@ button { font: inherit; font-variation-settings: inherit; color: inherit; backgr
 .about .fine { font-size: 13.5px; color: #a9d6c9; margin-bottom: 0; }
 .about a { color: var(--sun); }
 @media (max-width: 720px) { .about { bottom: calc(60px + env(safe-area-inset-bottom)); max-height: 66vh; } .tools button { padding: 11px 8px; font-size: 14px; } }
+
+/* a phone on its side */
+@media (max-height: 480px) and (min-width: 721px) {
+  .caption { width: 40vw; font-size: 14.5px; bottom: 14px; }
+  .caption .pace { flex-wrap: wrap; row-gap: 6px; }
+  .tools button { padding: 8px 9px; }
+  .gauge { height: 46vh; }
+  .mini { right: 118px; bottom: 14px; width: 92px; } .mini canvas { width: 92px; height: 92px; }
+  .shelf { max-height: calc(100vh - 70px); overflow: auto; } .panel.about { max-height: calc(100vh - 80px); }
+}

@@ -92,9 +92,12 @@ async function start() {
   const canvas = stage.renderer.domElement; canvas.className = 'world';
   // --- words and tools ---
   const viewWidth = () => rig.dist * 2 * Math.tan((rig.camera.fov * Math.PI) / 360);
+  /** Far enough away to see the whole console, with room for the words underneath on a tall screen. */
+  const far = () => (innerWidth < 720 && innerHeight > innerWidth ? 0.485 : 0.43);
+  rig.dist = dive.goal = far();
   const fly = (width: number) => { dive.goal = width / (2 * Math.tan((rig.camera.fov * Math.PI) / 360)); dive.aim(width < 2e-3 ? undefined : { x: 0, y: 0 }); };
   const hud = new Hud(document.body, {
-    fly, home: () => fly(0.24), pause: () => { paused = !paused; }, rush: () => { rushing = !rushing; }, rewind: (on) => { if (on !== rewinding) { rewinding = on; send({ t: 'rewind', on }); } }, step: () => send({ t: 'step' }),
+    fly, home: () => { dive.goal = far(); dive.aim({ x: 0, y: 0 }); }, pause: () => { paused = !paused; }, rush: () => { rushing = !rushing; }, rewind: (on) => { if (on !== rewinding) { rewinding = on; send({ t: 'rewind', on }); } }, step: () => send({ t: 'step' }),
     tool: (name, on) => {
       if (on && name !== 'sound') for (const other of ['games', 'break', 'code', 'tour', 'about']) if (other !== name && hud.tools.get(other)!.getAttribute('aria-pressed') === 'true') { hud.press(other, false); shut(other); }
       if (name === 'tour') { if (on) { paused = false; const seen: SimFrame[] = [], look = setInterval(() => { if (last) seen.push(last); if (seen.length < 6) return; clearInterval(look); if (hud.tools.get('tour')!.getAttribute('aria-pressed') === 'true' && tour.start(seen, seen[5])) document.body.classList.add('touring'); }, 130); } else tour.stop(); }
@@ -272,7 +275,7 @@ async function start() {
   /** Move the picture over so that an open panel does not cover what you are looking at. */
   function slide(dt: number) {
     const p = document.querySelector<HTMLElement>('.panel:not([hidden])'), r = p?.getBoundingClientRect(), wide = innerWidth > 720;
-    const x = r && wide ? r.right / 2 : 0, y = wide ? 0 : r ? (r.top - innerHeight) / 2 : -innerHeight * 0.085, k = 1 - Math.exp(-dt * 7);
+    const x = !wide ? 0 : r ? r.right / 2 : innerHeight < 480 ? innerWidth * 0.1 : 0, y = wide ? 0 : r ? (r.top - innerHeight) / 2 : -innerHeight * 0.115, k = 1 - Math.exp(-dt * 7);
     if (Math.abs(x - shiftX) + Math.abs(y - shiftY) < 0.3 && shiftX === x && shiftY === y) return;
     shiftX = Math.abs(x - shiftX) < 0.3 ? x : shiftX + (x - shiftX) * k; shiftY = Math.abs(y - shiftY) < 0.3 ? y : shiftY + (y - shiftY) * k;
     dive.middle = { nx: (2 * shiftX) / innerWidth, ny: (-2 * shiftY) / innerHeight };

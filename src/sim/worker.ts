@@ -62,7 +62,7 @@ let sound = false, heard = 0, voices = 0, voiceN = 0, out = new Float32Array(409
 // --- history ---
 interface Moment { mem: Uint8Array; px: Uint8Array; palette: Uint16Array; screen: number[]; cart: number[]; clocks: number; halted: boolean; }
 const past: Moment[] = [], EVERY = 1 / 8, KEEP = 480 /* a minute */;
-let sincePast = 0, rewinding = false;
+let sincePast = 0, rewinding = false, sinceRecall = 0;
 
 function boot(program: Uint8Array) {
   cart = Cartridge.fromProgram(program); screen = new Screen(); clocks = 0; halted = false; past.length = 0; phase = 1;
@@ -82,7 +82,7 @@ function tick() {
   clocks++;
   if (sound) {
     voices += (p >> 10 & 1) + (p >> 11 & 1); voiceN++; heard += RATE / hz;
-    if (heard >= 1) { lastSample = voices / voiceN - 1; voices = voiceN = 0; while (heard >= 1) { heard--; if (outN < out.length) out[outN++] = lastSample; } }
+    if (heard >= 1) { lastSample = voices / voiceN / 2; voices = voiceN = 0; while (heard >= 1) { heard--; if (outN < out.length) out[outN++] = lastSample; } }
   }
 }
 
@@ -92,7 +92,11 @@ function remember(dt: number) {
   sincePast += dt; if (sincePast < EVERY || halted) return; sincePast = 0;
   past.push(moment()); if (past.length > KEEP) past.shift();
 }
-function recall() { const m = past.length > 1 ? past.pop()! : past[0]; if (m) { revive(m); phase = 1; } }
+/** Three times as fast as it happened: quick enough to be useful, slow enough to follow. */
+function recall(dt: number) {
+  sinceRecall += dt; if (sinceRecall < EVERY / 3) return; sinceRecall = 0;
+  const m = past.length > 1 ? past.pop()! : past[0]; if (m) { revive(m); phase = 1; }
+}
 
 /** Many ticks per frame: report averages. */
 function fast(n: number) {
@@ -167,7 +171,7 @@ function frame() {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000); last = now;
   for (let i = 0; i < 8; i++) sim.nets[sim.keyNets[i]] = (keys >> i) & 1;
   let r: { level: Uint8Array; busy: Uint8Array; done: number };
-  if (rewinding) { recall(); r = fast(0); }
+  if (rewinding) { recall(dt); r = fast(0); }
   else if (hz >= SLOW) { if (phase < 1) phase = 1; owed += dt * hz; const n = Math.floor(owed); owed -= n; r = fast(n); remember(dt * Math.min(1, (hz / 245760) * 4)); }
   else r = slow(dt);
   const ram = sim.ram.slice(), px = screen.px.slice(), palette = screen.palette.slice(), { level, busy } = r;
