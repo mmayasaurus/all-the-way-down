@@ -120,6 +120,11 @@ export class Editor {
 
   async show(on: boolean): Promise<void> {
     this.panel.hidden = !on;
+    // Safari leaves the text cursor in a hidden editor, and the next key pressed would end up in the program.
+    if (!on && this.panel.contains(getSelection()?.anchorNode ?? null)) {
+      this.view?.contentDOM.blur();
+      getSelection()?.removeAllRanges();
+    }
     if (!on || this.view) return;
     const [
       { EditorView, Decoration, keymap, lineNumbers, drawSelection, highlightActiveLine },
