@@ -683,7 +683,7 @@ const cases: Record<string, () => Promise<void>> = {
         worst = await p.evaluate(() => (window as never as { worst: number }).worst);
       ok(
         `a careless fall from ${x}, ${y} ends among the gates`,
-        Math.hypot(e.x - e.hx, e.y - e.hy) < 3e-5 && worst < 1,
+        Math.hypot(e.x - e.hx, e.y - e.hy) < 3e-5 && worst < 1.5,
         `${(Math.hypot(e.x - e.hx, e.y - e.hy) * 1e6).toFixed(1)} µm from the heart, at most ${worst.toFixed(2)} screens in a tenth of a second`,
       );
       await p.close();

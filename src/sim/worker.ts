@@ -272,9 +272,9 @@ function fast(n: number) {
     level[c] = n ? 128 : level[c];
     busy[c] = n ? 255 : 0;
   }
-  // Two consoles are twice the work. A device that cannot keep up had better look after ours.
+  // Two consoles are twice the work. A device that cannot keep up had better look after ours. One busy moment is no reason, a whole second is.
   late = !twin || !healthy ? 0 : done < asked ? late + 3 : Math.max(0, late - 1);
-  if (late > 60) part();
+  if (late > 180) part();
   still();
   return { level, busy, done: n, odd: twin && Uint8Array.from(apart, (v) => (v ? 95 + (160 * v) / taken : 0)) };
 }
